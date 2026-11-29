@@ -62,6 +62,13 @@ func (c *Crawler) RunCrawler(runCtx context.Context) error {
 			puuid, err := c.findNextPlayer()
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "Error finding next player: %v\n", err)
+				// Back off briefly so a persistent error (e.g. DB down) doesn't spin.
+				select {
+				case <-runCtx.Done():
+					return runCtx.Err()
+				case <-time.After(5 * time.Second):
+				}
+				continue
 			}
 			fmt.Printf("Crawling player: %s\n", puuid)
 
@@ -169,7 +176,6 @@ func getWinningTeam(match *Match) (string, error) {
 
 func (c *Crawler) recentMatches(puuid string) ([]string, error) {
 	body, err := c.Client.RecentMatches(puuid, 20)
-	fmt.Println(string(body))
 	if err != nil {
 		return nil, err
 	}

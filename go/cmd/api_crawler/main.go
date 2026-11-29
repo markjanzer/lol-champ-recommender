@@ -70,7 +70,6 @@ func main() {
 	// Start a crawler for each region
 	for _, region := range regions {
 		go func(r string) {
-			fmt.Println(apiKey)
 			errChan <- runRegionCrawler(runCtx, r, queries, apiKey)
 		}(region)
 	}
