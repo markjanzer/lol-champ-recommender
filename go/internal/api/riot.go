@@ -161,3 +161,10 @@ func (c *RiotClient) MatchTimeline(matchID string) ([]byte, error) {
 
 	return body, nil
 }
+
+// AccountByRiotID looks up an account by Riot ID. gameName and tagLine must be path-escaped.
+func (c *RiotClient) AccountByRiotID(gameName, tagLine string) ([]byte, error) {
+	url := fmt.Sprintf("%s/riot/account/v1/accounts/by-riot-id/%s/%s",
+		fmt.Sprintf(baseURL, c.Region), gameName, tagLine)
+	return c.request(url)
+}

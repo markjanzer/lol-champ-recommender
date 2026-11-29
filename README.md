@@ -97,3 +97,7 @@ This drops all of the tables and creates new ones (except for champions)
 **write_json_to_next**
 This writes the champions and champion_stats to the nextjs data folder to be used by the website.
 
+**refresh_seed_puuids**
+Riot encrypts PUUIDs per API key, so PUUIDs saved under one key fail with "400 Exception decrypting" under another.
+After switching keys, run this to look up the seed accounts by Riot ID and rewrite their PUUIDs in `config/seed_accounts.json`.
+If a seed's Riot ID has changed, update its `username` and rerun.
