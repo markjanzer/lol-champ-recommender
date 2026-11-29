@@ -117,3 +117,15 @@ func (c *RiotClient) MatchDetails(matchID string) ([]byte, error) {
 
 	return body, nil
 }
+
+func (c *RiotClient) MatchTimeline(matchID string) ([]byte, error) {
+	url := fmt.Sprintf("%s/lol/match/v5/matches/%s/timeline",
+		fmt.Sprintf(baseURL, c.Region), matchID)
+
+	body, err := c.request(url)
+	if err != nil {
+		return nil, fmt.Errorf("error making request: %w", err)
+	}
+
+	return body, nil
+}

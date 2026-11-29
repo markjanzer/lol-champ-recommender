@@ -43,6 +43,23 @@ type Match struct {
 	CreatedAt       pgtype.Timestamp
 }
 
+type Participant struct {
+	ID               int32
+	MatchID          string
+	ParticipantID    int32
+	Puuid            string
+	Team             string
+	TeamPosition     string
+	ChampionID       int32
+	Win              bool
+	FinalItems       []int32
+	FirstItemID      pgtype.Int4
+	FirstItemTimeMs  pgtype.Int4
+	SecondItemID     pgtype.Int4
+	SecondItemTimeMs pgtype.Int4
+	CreatedAt        pgtype.Timestamp
+}
+
 type PlayerSearchLog struct {
 	ID         int32
 	PlayerID   string

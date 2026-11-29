@@ -12,6 +12,7 @@ import (
 	"lol-champ-recommender/db"
 	"lol-champ-recommender/internal/api"
 	"lol-champ-recommender/internal/crawler"
+	"lol-champ-recommender/internal/items"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
@@ -21,7 +22,7 @@ var regions = []string{"americas", "asia", "europe", "sea"}
 
 // var regions = []string{"americas"}
 
-func runRegionCrawler(ctx context.Context, region string, queries *db.Queries, apiKey string) error {
+func runRegionCrawler(ctx context.Context, region string, dbPool *pgxpool.Pool, queries *db.Queries, itemCache *items.CatalogCache, apiKey string) error {
 	client, err := api.NewRiotClient(apiKey, region, ctx)
 	if err != nil {
 		return fmt.Errorf("failed to initialize Riot API client for %s: %v", region, err)
@@ -29,8 +30,10 @@ func runRegionCrawler(ctx context.Context, region string, queries *db.Queries, a
 
 	crawler := crawler.Crawler{
 		Queries: queries,
+		DB:      dbPool,
 		Client:  client,
 		Ctx:     ctx,
+		Items:   itemCache,
 	}
 
 	return crawler.RunCrawler(ctx)
@@ -52,6 +55,7 @@ func main() {
 	defer dbPool.Close()
 
 	queries := db.New(dbPool)
+	itemCache := items.NewCatalogCache()
 
 	// Initialize API client
 	apiKey := os.Getenv("RIOT_API_KEY")
@@ -70,7 +74,7 @@ func main() {
 	// Start a crawler for each region
 	for _, region := range regions {
 		go func(r string) {
-			errChan <- runRegionCrawler(runCtx, r, queries, apiKey)
+			errChan <- runRegionCrawler(runCtx, r, dbPool, queries, itemCache, apiKey)
 		}(region)
 	}
 

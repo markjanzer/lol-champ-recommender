@@ -3,19 +3,25 @@ package crawler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"lol-champ-recommender/db"
 	"lol-champ-recommender/internal/api"
+	"lol-champ-recommender/internal/items"
 	"os"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type Crawler struct {
 	Queries *db.Queries
+	DB      *pgxpool.Pool // used to save a match and its participants in one transaction
 	Client  *api.RiotClient
 	Ctx     context.Context
+	Items   *items.CatalogCache // shared across region crawlers
 }
 
 type Match struct {
@@ -23,21 +29,35 @@ type Match struct {
 		MatchID string `json:"matchId"`
 	} `json:"metadata"`
 	Info struct {
-		EndOfGameResult    string `json:"endOfGameResult"`
-		GameStartTimestamp int64  `json:"gameStartTimestamp"`
-		GameVersion        string `json:"gameVersion"`
-		QueueID            int    `json:"queueId"`
-		PlatformID         string `json:"platformId"`
-		Participants       []struct {
-			ChampionName string `json:"championName"`
-			ChampionID   int    `json:"championId"`
-			TeamID       int    `json:"teamId"`
-		} `json:"participants"`
-		Teams []struct {
+		EndOfGameResult    string        `json:"endOfGameResult"`
+		GameStartTimestamp int64         `json:"gameStartTimestamp"`
+		GameVersion        string        `json:"gameVersion"`
+		QueueID            int           `json:"queueId"`
+		PlatformID         string        `json:"platformId"`
+		Participants       []Participant `json:"participants"`
+		Teams              []struct {
 			TeamID int  `json:"teamId"`
 			Win    bool `json:"win"`
 		} `json:"teams"`
 	} `json:"info"`
+}
+
+type Participant struct {
+	ParticipantID             int    `json:"participantId"`
+	Puuid                     string `json:"puuid"`
+	ChampionName              string `json:"championName"`
+	ChampionID                int    `json:"championId"`
+	TeamID                    int    `json:"teamId"`
+	TeamPosition              string `json:"teamPosition"`
+	Win                       bool   `json:"win"`
+	GameEndedInEarlySurrender bool   `json:"gameEndedInEarlySurrender"`
+	Item0                     int    `json:"item0"`
+	Item1                     int    `json:"item1"`
+	Item2                     int    `json:"item2"`
+	Item3                     int    `json:"item3"`
+	Item4                     int    `json:"item4"`
+	Item5                     int    `json:"item5"`
+	Item6                     int    `json:"item6"`
 }
 
 type MatchPuuids struct {
@@ -110,7 +130,7 @@ func (c *Crawler) crawlPlayer(ctx context.Context, puuid string) error {
 	return nil
 }
 
-func saveMatch(queries *db.Queries, match *Match) error {
+func saveMatch(ctx context.Context, queries *db.Queries, match *Match) error {
 	gameStart := pgtype.Timestamp{}
 	err := gameStart.Scan(time.Unix(match.Info.GameStartTimestamp/1000, 0)) // Note: Divided by 1000 to convert milliseconds to seconds
 	if err != nil {
@@ -139,12 +159,96 @@ func saveMatch(queries *db.Queries, match *Match) error {
 		Red5ChampionID:  championID(match, 200, 5),
 	}
 
-	err = queries.CreateMatch(context.Background(), createMatchParams)
+	return queries.CreateMatch(ctx, createMatchParams)
+}
+
+func teamName(teamID int) string {
+	if teamID == 100 {
+		return "blue"
+	}
+	return "red"
+}
+
+// purchaseColumns returns the (item id, time ms) columns for a purchase, NULL if nil.
+func purchaseColumns(p *ItemPurchase) (pgtype.Int4, pgtype.Int4) {
+	if p == nil {
+		return pgtype.Int4{}, pgtype.Int4{}
+	}
+	return pgtype.Int4{Int32: int32(p.ItemID), Valid: true},
+		pgtype.Int4{Int32: int32(p.TimestampMs), Valid: true}
+}
+
+func participantParams(matchID string, p Participant, build Build) db.CreateParticipantParams {
+	firstID, firstTime := purchaseColumns(build.First)
+	secondID, secondTime := purchaseColumns(build.Second)
+	return db.CreateParticipantParams{
+		MatchID:          matchID,
+		ParticipantID:    int32(p.ParticipantID),
+		Puuid:            p.Puuid,
+		Team:             teamName(p.TeamID),
+		TeamPosition:     p.TeamPosition,
+		ChampionID:       int32(p.ChampionID),
+		Win:              p.Win,
+		FinalItems:       []int32{int32(p.Item0), int32(p.Item1), int32(p.Item2), int32(p.Item3), int32(p.Item4), int32(p.Item5), int32(p.Item6)},
+		FirstItemID:      firstID,
+		FirstItemTimeMs:  firstTime,
+		SecondItemID:     secondID,
+		SecondItemTimeMs: secondTime,
+	}
+}
+
+// saveMatchWithParticipants writes the match and its participant rows in one
+// transaction, so a match is never saved without participants (MatchExists
+// would otherwise skip it forever).
+func (c *Crawler) saveMatchWithParticipants(match *Match, builds map[int]Build) error {
+	return pgx.BeginFunc(c.Ctx, c.DB, func(tx pgx.Tx) error {
+		queries := c.Queries.WithTx(tx)
+		if err := saveMatch(c.Ctx, queries, match); err != nil {
+			return fmt.Errorf("error saving match: %w", err)
+		}
+		for _, p := range match.Info.Participants {
+			params := participantParams(match.Metadata.MatchID, p, builds[p.ParticipantID])
+			if err := queries.CreateParticipant(c.Ctx, params); err != nil {
+				return fmt.Errorf("error saving participant %d: %w", p.ParticipantID, err)
+			}
+		}
+		return nil
+	})
+}
+
+// fetchBuilds gets the timeline and extracts first/second completed items.
+// Returns nil (all items NULL) on failure; the match is still worth saving.
+func (c *Crawler) fetchBuilds(match *Match) map[int]Build {
+	matchID := match.Metadata.MatchID
+
+	catalog, err := c.Items.ForGameVersion(match.Info.GameVersion)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error saving match: %v\n", err)
+		fmt.Fprintf(os.Stderr, "Error loading item catalog for %s (%s): %v\n", matchID, match.Info.GameVersion, err)
+		return nil
 	}
 
-	return nil
+	timelineData, err := c.Client.MatchTimeline(matchID)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error fetching timeline for %s: %v\n", matchID, err)
+		return nil
+	}
+
+	var timeline Timeline
+	if err := json.Unmarshal(timelineData, &timeline); err != nil {
+		fmt.Fprintf(os.Stderr, "Error unmarshalling timeline for %s: %v\n", matchID, err)
+		return nil
+	}
+
+	return ExtractBuilds(&timeline, catalog.IsCompleted)
+}
+
+func isRemake(match *Match) bool {
+	for _, p := range match.Info.Participants {
+		if p.GameEndedInEarlySurrender {
+			return true
+		}
+	}
+	return false
 }
 
 // Helper function to get champion information
@@ -214,9 +318,15 @@ func (c *Crawler) createMatch(matchID string) error {
 		return nil
 	}
 
-	err = saveMatch(c.Queries, &match)
-	if err != nil {
-		return fmt.Errorf("error saving match: %w", err)
+	if isRemake(&match) {
+		fmt.Println("Skipping remake", matchID)
+		return nil
+	}
+
+	builds := c.fetchBuilds(&match)
+
+	if err := c.saveMatchWithParticipants(&match, builds); err != nil {
+		return err
 	}
 	fmt.Println("Created match", matchID)
 
@@ -294,6 +404,17 @@ func (c *Crawler) findNextPlayer() (string, error) {
 	}
 	server := seedAccount.Server
 
+	// Fast path: pick a recently seen player straight from the participants table.
+	puuid, err := c.Queries.NextPlayerFromServer(c.Ctx, server)
+	if err == nil {
+		return puuid, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return "", fmt.Errorf("error finding next player from participants: %v", err)
+	}
+
+	// Fallback for the first run, or servers with no participant rows yet:
+	// re-fetch a random saved match to get its players.
 	any_matches, err := c.Queries.AnyMatchesFromServer(c.Ctx, server)
 	if err != nil {
 		return "", fmt.Errorf("error checking if any matches found for server: %v", err)
