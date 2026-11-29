@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -41,21 +42,46 @@ func NewRiotClient(apiKey, region string, ctx context.Context) (*RiotClient, err
 	}, nil
 }
 
+const maxAttempts = 3
+
+// errRetryable marks failures worth retrying: rate limits and Riot server errors.
+var errRetryable = errors.New("retryable")
+
+// request GETs a Riot API URL, retrying rate limits (429) and server errors (5xx)
+// a few times so a transient failure doesn't lose data.
 func (c *RiotClient) request(url string) ([]byte, error) {
+	var lastErr error
+	for attempt := 1; attempt <= maxAttempts; attempt++ {
+		body, err := c.requestOnce(url)
+		if err == nil {
+			return body, nil
+		}
+		lastErr = err
+		if !errors.Is(err, errRetryable) {
+			return nil, err
+		}
+	}
+	return nil, fmt.Errorf("giving up after %d attempts: %w", maxAttempts, lastErr)
+}
+
+func (c *RiotClient) requestOnce(url string) ([]byte, error) {
+	// Honor a Retry-After from an earlier 429 (shared across this region's requests).
 	c.mu.Lock()
-	if time.Now().Before(c.retryAfter) {
-		sleepDur := time.Until(c.retryAfter)
-		c.mu.Unlock()
-		time.Sleep(sleepDur)
-	} else {
-		c.mu.Unlock()
+	sleepDur := time.Until(c.retryAfter)
+	c.mu.Unlock()
+	if sleepDur > 0 {
+		select {
+		case <-c.ctx.Done():
+			return nil, c.ctx.Err()
+		case <-time.After(sleepDur):
+		}
 	}
 
 	if err := c.limiter.Wait(c.ctx); err != nil {
 		return nil, fmt.Errorf("rate limiter error: %w", err)
 	}
 
-	req, err := http.NewRequest("GET", url, nil)
+	req, err := http.NewRequestWithContext(c.ctx, "GET", url, nil)
 	if err != nil {
 		return nil, fmt.Errorf("error creating request: %w", err)
 	}
@@ -73,17 +99,23 @@ func (c *RiotClient) request(url string) ([]byte, error) {
 		return nil, fmt.Errorf("error reading response body: %w", err)
 	}
 
-	if resp.StatusCode == 429 {
+	if resp.StatusCode == http.StatusTooManyRequests {
 		c.mu.Lock()
-		if retryAfter := resp.Header.Get("Retry-After"); retryAfter != "" {
-			if seconds, err := strconv.Atoi(retryAfter); err == nil {
-				c.retryAfter = time.Now().Add(time.Duration(seconds) * time.Second)
-			}
+		if seconds, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil {
+			c.retryAfter = time.Now().Add(time.Duration(seconds) * time.Second)
 		} else {
 			c.retryAfter = time.Now().Add(10 * time.Second)
 		}
+		retryAfter := c.retryAfter
 		c.mu.Unlock()
-		return nil, fmt.Errorf("rate limited, retry after: %s", c.retryAfter)
+		return nil, fmt.Errorf("rate limited, retry after %s: %w", retryAfter.Format(time.TimeOnly), errRetryable)
+	}
+
+	if resp.StatusCode >= 500 {
+		c.mu.Lock()
+		c.retryAfter = time.Now().Add(5 * time.Second)
+		c.mu.Unlock()
+		return nil, fmt.Errorf("server error %d: %w", resp.StatusCode, errRetryable)
 	}
 
 	if resp.StatusCode != http.StatusOK {
