@@ -10,7 +10,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Runs against a real database. Set TEST_DATABASE_URL to a DB with db/schema.sql applied.
+// Runs against a real database. Set TEST_DATABASE_URL to a separate test DB with
+// db/schema.sql applied (it assumes it is the only data on server NA1).
 func TestSaveMatchWithParticipants(t *testing.T) {
 	url := os.Getenv("TEST_DATABASE_URL")
 	if url == "" {
@@ -52,7 +53,7 @@ func TestSaveMatchWithParticipants(t *testing.T) {
 	}
 	builds := map[int]Build{1: {First: &ItemPurchase{ItemID: 2510, TimestampMs: 780000}}}
 
-	if err := c.saveMatchWithParticipants(&m, builds); err != nil {
+	if err := c.saveMatchWithParticipants(&m, builds, "source-puuid"); err != nil {
 		t.Fatalf("save: %v", err)
 	}
 
@@ -60,6 +61,12 @@ func TestSaveMatchWithParticipants(t *testing.T) {
 	pool.QueryRow(ctx, "SELECT COUNT(*), COUNT(first_item_id) FROM participants WHERE match_id = $1", matchID).Scan(&count, &withItem)
 	if count != 10 || withItem != 1 {
 		t.Fatalf("participants = %d (with first item %d), want 10 (1)", count, withItem)
+	}
+
+	var source string
+	pool.QueryRow(ctx, "SELECT source_puuid FROM matches WHERE match_id = $1", matchID).Scan(&source)
+	if source != "source-puuid" {
+		t.Errorf("source_puuid = %q", source)
 	}
 
 	var team string
@@ -70,7 +77,7 @@ func TestSaveMatchWithParticipants(t *testing.T) {
 	}
 
 	// Saving the same match again must fail (unique match_id) and roll back cleanly.
-	if err := c.saveMatchWithParticipants(&m, builds); err == nil {
+	if err := c.saveMatchWithParticipants(&m, builds, "source-puuid"); err == nil {
 		t.Fatal("expected duplicate save to fail")
 	}
 	pool.QueryRow(ctx, "SELECT COUNT(*) FROM participants WHERE match_id = $1", matchID).Scan(&count)

@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -28,12 +29,23 @@ func runRegionCrawler(ctx context.Context, region string, dbPool *pgxpool.Pool, 
 		return fmt.Errorf("failed to initialize Riot API client for %s: %v", region, err)
 	}
 
+	// Rank lookups go to the platform host (e.g. na1), which has its own rate limit.
+	seed, err := crawler.SeedAccountFor(region)
+	if err != nil {
+		return err
+	}
+	platformClient, err := api.NewRiotClient(apiKey, strings.ToLower(seed.Server), ctx)
+	if err != nil {
+		return fmt.Errorf("failed to initialize Riot API client for %s: %v", seed.Server, err)
+	}
+
 	crawler := crawler.Crawler{
-		Queries: queries,
-		DB:      dbPool,
-		Client:  client,
-		Ctx:     ctx,
-		Items:   itemCache,
+		Queries:        queries,
+		DB:             dbPool,
+		Client:         client,
+		PlatformClient: platformClient,
+		Ctx:            ctx,
+		Items:          itemCache,
 	}
 
 	return crawler.RunCrawler(ctx)

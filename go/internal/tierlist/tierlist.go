@@ -69,6 +69,7 @@ type Report struct {
 	ChampRoles []ChampRoleRow
 	Items      []ItemRow
 	Gaps       []Gap
+	Ranks      []RankShare // filled in by the caller; see RankShares
 }
 
 type key struct {

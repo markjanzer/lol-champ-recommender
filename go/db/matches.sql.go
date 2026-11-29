@@ -39,9 +39,10 @@ INSERT INTO matches (
     red_2_champion_id, 
     red_3_champion_id, 
     red_4_champion_id, 
-    red_5_champion_id
+    red_5_champion_id,
+    source_puuid
   ) 
-  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING id
+  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING id
 `
 
 type CreateMatchParams struct {
@@ -61,6 +62,7 @@ type CreateMatchParams struct {
 	Red3ChampionID  int32
 	Red4ChampionID  int32
 	Red5ChampionID  int32
+	SourcePuuid     pgtype.Text
 }
 
 func (q *Queries) CreateMatch(ctx context.Context, arg CreateMatchParams) error {
@@ -81,6 +83,7 @@ func (q *Queries) CreateMatch(ctx context.Context, arg CreateMatchParams) error 
 		arg.Red3ChampionID,
 		arg.Red4ChampionID,
 		arg.Red5ChampionID,
+		arg.SourcePuuid,
 	)
 	return err
 }
@@ -110,7 +113,7 @@ func (q *Queries) GameVersions(ctx context.Context) ([]string, error) {
 }
 
 const lastMatch = `-- name: LastMatch :one
-SELECT id, match_id, game_start, game_version, winning_team, queue_id, server_id, red_1_champion_id, red_2_champion_id, red_3_champion_id, red_4_champion_id, red_5_champion_id, blue_1_champion_id, blue_2_champion_id, blue_3_champion_id, blue_4_champion_id, blue_5_champion_id, created_at FROM matches ORDER BY created_at DESC LIMIT 1
+SELECT id, match_id, game_start, game_version, winning_team, queue_id, server_id, red_1_champion_id, red_2_champion_id, red_3_champion_id, red_4_champion_id, red_5_champion_id, blue_1_champion_id, blue_2_champion_id, blue_3_champion_id, blue_4_champion_id, blue_5_champion_id, created_at, source_puuid FROM matches ORDER BY created_at DESC LIMIT 1
 `
 
 func (q *Queries) LastMatch(ctx context.Context) (Match, error) {
@@ -135,6 +138,7 @@ func (q *Queries) LastMatch(ctx context.Context) (Match, error) {
 		&i.Blue4ChampionID,
 		&i.Blue5ChampionID,
 		&i.CreatedAt,
+		&i.SourcePuuid,
 	)
 	return i, err
 }
@@ -164,7 +168,7 @@ func (q *Queries) LastMatchesFromServer(ctx context.Context, serverID string) ([
 }
 
 const match = `-- name: Match :one
-SELECT id, match_id, game_start, game_version, winning_team, queue_id, server_id, red_1_champion_id, red_2_champion_id, red_3_champion_id, red_4_champion_id, red_5_champion_id, blue_1_champion_id, blue_2_champion_id, blue_3_champion_id, blue_4_champion_id, blue_5_champion_id, created_at FROM matches WHERE id = $1
+SELECT id, match_id, game_start, game_version, winning_team, queue_id, server_id, red_1_champion_id, red_2_champion_id, red_3_champion_id, red_4_champion_id, red_5_champion_id, blue_1_champion_id, blue_2_champion_id, blue_3_champion_id, blue_4_champion_id, blue_5_champion_id, created_at, source_puuid FROM matches WHERE id = $1
 `
 
 func (q *Queries) Match(ctx context.Context, id int32) (Match, error) {
@@ -189,6 +193,7 @@ func (q *Queries) Match(ctx context.Context, id int32) (Match, error) {
 		&i.Blue4ChampionID,
 		&i.Blue5ChampionID,
 		&i.CreatedAt,
+		&i.SourcePuuid,
 	)
 	return i, err
 }
@@ -247,6 +252,47 @@ func (q *Queries) MatchIDsUpToID(ctx context.Context, id int32) ([]int32, error)
 	return items, nil
 }
 
+const matchRankDistribution = `-- name: MatchRankDistribution :many
+SELECT COALESCE(r.solo_tier, 'UNKNOWN')::TEXT AS tier, COUNT(*)::BIGINT AS matches
+FROM matches m
+LEFT JOIN LATERAL (
+  SELECT pr.solo_tier FROM player_ranks pr
+  WHERE pr.puuid = m.source_puuid
+  ORDER BY pr.fetched_at DESC
+  LIMIT 1
+) r ON true
+WHERE m.game_version LIKE $1
+GROUP BY 1
+`
+
+type MatchRankDistributionRow struct {
+	Tier    string
+	Matches int64
+}
+
+// Matches on a patch by the solo tier of the player they were found through.
+// 'UNKNOWN' = no rank lookup (older matches), ” = unranked in solo queue.
+// $1 is a LIKE pattern for the patch, e.g. '16.23.%'.
+func (q *Queries) MatchRankDistribution(ctx context.Context, gameVersion string) ([]MatchRankDistributionRow, error) {
+	rows, err := q.db.Query(ctx, matchRankDistribution, gameVersion)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MatchRankDistributionRow
+	for rows.Next() {
+		var i MatchRankDistributionRow
+		if err := rows.Scan(&i.Tier, &i.Matches); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const randomMatchIDFromServer = `-- name: RandomMatchIDFromServer :one
 SELECT matches.match_id FROM matches WHERE server_id = $1 ORDER BY RANDOM() LIMIT 1
 `
@@ -256,4 +302,42 @@ func (q *Queries) RandomMatchIDFromServer(ctx context.Context, serverID string) 
 	var match_id string
 	err := row.Scan(&match_id)
 	return match_id, err
+}
+
+const recentPatchStarts = `-- name: RecentPatchStarts :many
+SELECT split_part(game_version, '.', 1)::INTEGER AS major,
+  split_part(game_version, '.', 2)::INTEGER AS minor,
+  MIN(game_start)::TIMESTAMP AS started
+FROM matches
+GROUP BY 1, 2
+ORDER BY 1 DESC, 2 DESC
+LIMIT 2
+`
+
+type RecentPatchStartsRow struct {
+	Major   int32
+	Minor   int32
+	Started pgtype.Timestamp
+}
+
+// Start time of the two newest patches seen (newest first), used to limit
+// crawling to the current and previous patch.
+func (q *Queries) RecentPatchStarts(ctx context.Context) ([]RecentPatchStartsRow, error) {
+	rows, err := q.db.Query(ctx, recentPatchStarts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RecentPatchStartsRow
+	for rows.Next() {
+		var i RecentPatchStartsRow
+		if err := rows.Scan(&i.Major, &i.Minor, &i.Started); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

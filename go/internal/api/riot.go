@@ -125,10 +125,15 @@ func (c *RiotClient) requestOnce(url string) ([]byte, error) {
 	return body, nil
 }
 
-func (c *RiotClient) RecentMatches(puuid string, count int) ([]byte, error) {
+// RecentMatches returns ranked match IDs for a player, newest first.
+// startTime (epoch seconds) limits results to games after it; 0 means no limit.
+func (c *RiotClient) RecentMatches(puuid string, count int, startTime int64) ([]byte, error) {
 	match_type := "ranked"
 	url := fmt.Sprintf("%s/lol/match/v5/matches/by-puuid/%s/ids?count=%d&type=%s",
 		fmt.Sprintf(baseURL, c.Region), puuid, count, match_type)
+	if startTime > 0 {
+		url += fmt.Sprintf("&startTime=%d", startTime)
+	}
 
 	body, err := c.request(url)
 	if err != nil {
@@ -166,5 +171,13 @@ func (c *RiotClient) MatchTimeline(matchID string) ([]byte, error) {
 func (c *RiotClient) AccountByRiotID(gameName, tagLine string) ([]byte, error) {
 	url := fmt.Sprintf("%s/riot/account/v1/accounts/by-riot-id/%s/%s",
 		fmt.Sprintf(baseURL, c.Region), gameName, tagLine)
+	return c.request(url)
+}
+
+// LeagueEntriesByPUUID returns a player's current ranked entries. Call it on a
+// platform client (e.g. "na1"), not a regional one.
+func (c *RiotClient) LeagueEntriesByPUUID(puuid string) ([]byte, error) {
+	url := fmt.Sprintf("%s/lol/league/v4/entries/by-puuid/%s",
+		fmt.Sprintf(baseURL, c.Region), puuid)
 	return c.request(url)
 }

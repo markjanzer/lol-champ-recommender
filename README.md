@@ -58,7 +58,10 @@ type CreateMatchParams struct {
 	Red5ChampionID  int32
 }
 ```
-Right now only ranked matches are saved.
+Right now only ranked matches are saved, and only from the current and previous patch (worked out from the patches already in the database, and refreshed every 10 minutes).
+
+For every match it also saves one `participants` row per player (role, win, final items, and first/second completed item from the match timeline).
+When it visits a player it records their current solo/flex rank in `player_ranks` (league-v4, which has its own rate limit separate from match-v5), and stores that player as the match's `source_puuid`. Riot only exposes current rank, so this approximates the rank of the games.
 
 
 **create_champion_stats**
@@ -101,3 +104,6 @@ This writes the champions and champion_stats to the nextjs data folder to be use
 Riot encrypts PUUIDs per API key, so PUUIDs saved under one key fail with "400 Exception decrypting" under another.
 After switching keys, run this to look up the seed accounts by Riot ID and rewrite their PUUIDs in `config/seed_accounts.json`.
 If a seed's Riot ID has changed, update its `username` and rerun.
+
+**build_tier_list**
+Writes `readout/build_tier_list.html`: win rates by champion and role, split by first completed item, plus the biggest gaps between builds. Flags: `--patch`, `--min-games`, `--k`, `--out`.

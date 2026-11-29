@@ -78,6 +78,12 @@ func main() {
 	report := tierlist.Build(*patch, roleStats, itemStats, champName, itemName,
 		tierlist.Options{MinGames: *minGames, K: *k})
 
+	rankRows, err := q.MatchRankDistribution(ctx, pattern)
+	if err != nil {
+		log.Fatal(err)
+	}
+	report.Ranks = tierlist.RankShares(rankRows)
+
 	if err := os.MkdirAll(filepath.Dir(*out), 0755); err != nil {
 		log.Fatal(err)
 	}
@@ -101,6 +107,14 @@ func main() {
 func printSummary(r tierlist.Report) {
 	fmt.Printf("Patch %s: ~%d matches, %d champion/role rows, %d first-item rows (min %d games)\n",
 		r.Patch, r.Matches, len(r.ChampRoles), len(r.Items), r.MinGames)
+
+	if len(r.Ranks) > 0 {
+		fmt.Print("Sample by rank:")
+		for _, rs := range r.Ranks {
+			fmt.Printf(" %s %.0f%%", rs.Tier, rs.Share*100)
+		}
+		fmt.Println()
+	}
 
 	if len(r.Gaps) == 0 {
 		fmt.Println("No build gaps yet (need two first items over the minimum for the same champion/role).")

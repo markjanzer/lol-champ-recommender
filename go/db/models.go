@@ -41,6 +41,7 @@ type Match struct {
 	Blue4ChampionID int32
 	Blue5ChampionID int32
 	CreatedAt       pgtype.Timestamp
+	SourcePuuid     pgtype.Text
 }
 
 type Participant struct {
@@ -58,6 +59,18 @@ type Participant struct {
 	SecondItemID     pgtype.Int4
 	SecondItemTimeMs pgtype.Int4
 	CreatedAt        pgtype.Timestamp
+}
+
+type PlayerRank struct {
+	ID           int32
+	Puuid        string
+	SoloTier     string
+	SoloDivision string
+	SoloLp       int32
+	FlexTier     string
+	FlexDivision string
+	FlexLp       int32
+	FetchedAt    pgtype.Timestamp
 }
 
 type PlayerSearchLog struct {

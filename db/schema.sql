@@ -68,3 +68,25 @@ CREATE TABLE IF NOT EXISTS participants (
 CREATE INDEX IF NOT EXISTS idx_participants_champion_role ON participants(champion_id, team_position);
 CREATE INDEX IF NOT EXISTS idx_participants_puuid ON participants(puuid);
 CREATE INDEX IF NOT EXISTS idx_player_search_log_player ON player_search_log(player_id, search_time);
+
+-- The player whose match list a match was found through. Their rank at crawl
+-- time (player_ranks) approximates the match's rank, since matchmaking pairs
+-- similar MMR. NULL for matches saved before this column existed.
+ALTER TABLE matches ADD COLUMN IF NOT EXISTS source_puuid VARCHAR(255);
+
+-- A player's rank when the crawler visited them (league-v4). Riot only exposes
+-- current rank, so this is "rank around when these games were played".
+-- Tier/division are '' and LP 0 when unranked in that queue.
+CREATE TABLE IF NOT EXISTS player_ranks (
+  id SERIAL PRIMARY KEY,
+  puuid VARCHAR(255) NOT NULL,
+  solo_tier VARCHAR(16) NOT NULL,           -- IRON..CHALLENGER
+  solo_division VARCHAR(4) NOT NULL,        -- I..IV ('' for master+)
+  solo_lp INTEGER NOT NULL,
+  flex_tier VARCHAR(16) NOT NULL,
+  flex_division VARCHAR(4) NOT NULL,
+  flex_lp INTEGER NOT NULL,
+  fetched_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_player_ranks_puuid ON player_ranks(puuid, fetched_at);

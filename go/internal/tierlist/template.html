@@ -43,6 +43,9 @@
   <h1>Build tier list</h1>
   <p class="sub">Patch {{.Patch}} · ~{{.Matches}} matches · rows need ≥ {{.MinGames}} games · adjusted win rate uses k = {{printf "%.0f" .K}} · generated {{.Generated}}</p>
 
+  {{with .Ranks}}<p class="sub">Sample by rank (of the player each match was found through):
+    {{range $i, $r := .}}{{if $i}} · {{end}}{{$r.Tier}} {{pct $r.Share}}{{end}}</p>{{end}}
+
   <div class="controls">
     <select id="role" aria-label="Role">
       <option value="">All roles</option>

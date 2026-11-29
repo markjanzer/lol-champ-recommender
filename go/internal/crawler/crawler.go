@@ -17,11 +17,15 @@ import (
 )
 
 type Crawler struct {
-	Queries *db.Queries
-	DB      *pgxpool.Pool // used to save a match and its participants in one transaction
-	Client  *api.RiotClient
-	Ctx     context.Context
-	Items   *items.CatalogCache // shared across region crawlers
+	Queries        *db.Queries
+	DB             *pgxpool.Pool   // used to save a match and its participants in one transaction
+	Client         *api.RiotClient // regional host (americas, asia, ...) for match-v5
+	PlatformClient *api.RiotClient // platform host (na1, kr, ...) for league-v4; separate rate limit
+	Ctx            context.Context
+	Items          *items.CatalogCache // shared across region crawlers
+
+	patchWindow     patchWindow
+	windowFetchedAt time.Time
 }
 
 type Match struct {
@@ -104,6 +108,11 @@ func (c *Crawler) RunCrawler(runCtx context.Context) error {
 }
 
 func (c *Crawler) crawlPlayer(ctx context.Context, puuid string) error {
+	// Rank failures shouldn't stop the crawl; the matches are still useful.
+	if err := c.recordRank(puuid); err != nil {
+		fmt.Fprintf(os.Stderr, "Error recording rank: %v\n", err)
+	}
+
 	matchIDs, err := c.recentMatches(puuid)
 	if err != nil {
 		return err
@@ -114,7 +123,7 @@ func (c *Crawler) crawlPlayer(ctx context.Context, puuid string) error {
 		case <-ctx.Done():
 			return ctx.Err()
 		default:
-			err = c.createMatch(matchID)
+			err = c.createMatch(matchID, puuid)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "Error creating match: %v\n", err)
 			}
@@ -130,7 +139,7 @@ func (c *Crawler) crawlPlayer(ctx context.Context, puuid string) error {
 	return nil
 }
 
-func saveMatch(ctx context.Context, queries *db.Queries, match *Match) error {
+func saveMatch(ctx context.Context, queries *db.Queries, match *Match, sourcePuuid string) error {
 	gameStart := pgtype.Timestamp{}
 	err := gameStart.Scan(time.Unix(match.Info.GameStartTimestamp/1000, 0)) // Note: Divided by 1000 to convert milliseconds to seconds
 	if err != nil {
@@ -157,6 +166,7 @@ func saveMatch(ctx context.Context, queries *db.Queries, match *Match) error {
 		Red3ChampionID:  championID(match, 200, 3),
 		Red4ChampionID:  championID(match, 200, 4),
 		Red5ChampionID:  championID(match, 200, 5),
+		SourcePuuid:     pgtype.Text{String: sourcePuuid, Valid: sourcePuuid != ""},
 	}
 
 	return queries.CreateMatch(ctx, createMatchParams)
@@ -200,10 +210,10 @@ func participantParams(matchID string, p Participant, build Build) db.CreatePart
 // saveMatchWithParticipants writes the match and its participant rows in one
 // transaction, so a match is never saved without participants (MatchExists
 // would otherwise skip it forever).
-func (c *Crawler) saveMatchWithParticipants(match *Match, builds map[int]Build) error {
+func (c *Crawler) saveMatchWithParticipants(match *Match, builds map[int]Build, sourcePuuid string) error {
 	return pgx.BeginFunc(c.Ctx, c.DB, func(tx pgx.Tx) error {
 		queries := c.Queries.WithTx(tx)
-		if err := saveMatch(c.Ctx, queries, match); err != nil {
+		if err := saveMatch(c.Ctx, queries, match, sourcePuuid); err != nil {
 			return fmt.Errorf("error saving match: %w", err)
 		}
 		for _, p := range match.Info.Participants {
@@ -279,7 +289,11 @@ func getWinningTeam(match *Match) (string, error) {
 }
 
 func (c *Crawler) recentMatches(puuid string) ([]string, error) {
-	body, err := c.Client.RecentMatches(puuid, 20)
+	var startTime int64
+	if w := c.window(); !w.Start.IsZero() {
+		startTime = w.Start.Unix()
+	}
+	body, err := c.Client.RecentMatches(puuid, 20, startTime)
 	if err != nil {
 		return nil, err
 	}
@@ -292,7 +306,9 @@ func (c *Crawler) recentMatches(puuid string) ([]string, error) {
 	return matchIDs, nil
 }
 
-func (c *Crawler) createMatch(matchID string) error {
+// createMatch fetches and saves a match. sourcePuuid is the player whose match
+// list it came from.
+func (c *Crawler) createMatch(matchID string, sourcePuuid string) error {
 	// Check if match already exists
 	matchExists, err := c.Queries.MatchExists(c.Ctx, matchID)
 	if err != nil {
@@ -318,6 +334,13 @@ func (c *Crawler) createMatch(matchID string) error {
 		return nil
 	}
 
+	// The match list is already filtered by start time; this catches stragglers
+	// (e.g. games on an old client right after a patch).
+	if !c.window().allows(match.Info.GameVersion) {
+		fmt.Println("Skipping old patch match", matchID, match.Info.GameVersion)
+		return nil
+	}
+
 	if isRemake(&match) {
 		fmt.Println("Skipping remake", matchID)
 		return nil
@@ -325,7 +348,7 @@ func (c *Crawler) createMatch(matchID string) error {
 
 	builds := c.fetchBuilds(&match)
 
-	if err := c.saveMatchWithParticipants(&match, builds); err != nil {
+	if err := c.saveMatchWithParticipants(&match, builds, sourcePuuid); err != nil {
 		return err
 	}
 	fmt.Println("Created match", matchID)
@@ -334,6 +357,11 @@ func (c *Crawler) createMatch(matchID string) error {
 }
 
 func (c *Crawler) seedAccount() (SeedAccount, error) {
+	return SeedAccountFor(c.Client.Region)
+}
+
+// SeedAccountFor returns the seed account for a routing region from config/seed_accounts.json.
+func SeedAccountFor(region string) (SeedAccount, error) {
 	data, err := os.ReadFile("config/seed_accounts.json")
 	if err != nil {
 		return SeedAccount{}, fmt.Errorf("error reading seed accounts: %v", err)
@@ -344,11 +372,11 @@ func (c *Crawler) seedAccount() (SeedAccount, error) {
 		return SeedAccount{}, fmt.Errorf("error unmarshalling seed accounts: %v", err)
 	}
 
-	if _, ok := seedAccounts[c.Client.Region]; !ok {
-		return SeedAccount{}, fmt.Errorf("no seed account found for region: %v", c.Client.Region)
+	if _, ok := seedAccounts[region]; !ok {
+		return SeedAccount{}, fmt.Errorf("no seed account found for region: %v", region)
 	}
 
-	return seedAccounts[c.Client.Region], nil
+	return seedAccounts[region], nil
 }
 
 func (c *Crawler) shouldSearch(puuid string) (bool, error) {
