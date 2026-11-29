@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Build tier list · patch {{.Patch}}</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #fbfbfa; --fg: #1d1d1f; --muted: #6b6b70; --line: #e4e4e2; --row: #f3f3f1;
+    --pos: #1f7a3f; --neg: #b3261e; --accent: #2f5fd0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #141416; --fg: #ececee; --muted: #9a9aa2; --line: #2a2a2e; --row: #1c1c20;
+            --pos: #5cc98a; --neg: #f07a72; --accent: #8aa8ff; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1100px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 17px; margin: 40px 0 4px; }
+  .sub, .note { color: var(--muted); margin: 0 0 12px; }
+  .controls { position: sticky; top: 0; background: var(--bg); padding: 12px 0;
+              display: flex; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid var(--line); z-index: 1; }
+  select, input { font: inherit; color: inherit; background: var(--row); border: 1px solid var(--line);
+                  border-radius: 6px; padding: 6px 10px; }
+  nav a { color: var(--accent); margin-right: 14px; text-decoration: none; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { padding: 6px 8px; text-align: right; white-space: nowrap; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; border-bottom: 1px solid var(--line); }
+  td.l, th.l { text-align: left; }
+  tbody tr:nth-child(even) { background: var(--row); }
+  .ci { color: var(--muted); font-size: 12px; }
+  .pos { color: var(--pos); } .neg { color: var(--neg); }
+  .strong { font-weight: 600; }
+  .empty { color: var(--muted); padding: 16px 8px; }
+  .wrap { overflow-x: auto; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Build tier list</h1>
+  <p class="sub">Patch {{.Patch}} · ~{{.Matches}} matches · rows need ≥ {{.MinGames}} games · adjusted win rate uses k = {{printf "%.0f" .K}} · generated {{.Generated}}</p>
+
+  <div class="controls">
+    <select id="role" aria-label="Role">
+      <option value="">All roles</option>
+      {{range .Roles}}<option value="{{.}}">{{roleName .}}</option>{{end}}
+    </select>
+    <input id="search" type="search" placeholder="Champion or item" aria-label="Filter by champion or item">
+    <nav><a href="#gaps">Biggest gaps</a><a href="#items">By first item</a><a href="#champs">By champion</a></nav>
+  </div>
+
+  <h2 id="gaps">Biggest build gaps</h2>
+  <p class="note">Champion/roles where the best and worst common first items differ most (adjusted win rate). These are the picks a normal tier list gets most wrong.</p>
+  <div class="wrap"><table>
+    <thead><tr>
+      <th class="l">Champion</th><th class="l">Role</th><th>Gap</th><th>Baseline</th>
+      <th class="l">Best first item</th><th>Adj.</th><th>Games</th>
+      <th class="l">Worst first item</th><th>Adj.</th><th>Games</th>
+    </tr></thead>
+    <tbody>
+    {{range .Gaps}}
+      <tr data-role="{{.Role}}" data-text="{{.Champion}} {{.Best.Item}} {{.Worst.Item}}">
+        <td class="l strong">{{.Champion}}</td><td class="l">{{roleName .Role}}</td>
+        <td class="strong">{{signed .Gap}}</td><td>{{pct .Baseline}}</td>
+        <td class="l">{{.Best.Item}}</td><td class="pos">{{pct .Best.Adjusted}}</td><td>{{.Best.Games}}</td>
+        <td class="l">{{.Worst.Item}}</td><td class="neg">{{pct .Worst.Adjusted}}</td><td>{{.Worst.Games}}</td>
+      </tr>
+    {{else}}<tr><td colspan="10" class="empty l">Not enough data yet. Needs a champion/role with two first items over {{.MinGames}} games each.</td></tr>{{end}}
+    </tbody>
+  </table></div>
+
+  <h2 id="items">By first item</h2>
+  <p class="note">Each row is champion + role + first completed item. Δ is adjusted win rate minus the champion/role's baseline, in points. Pick is the share of that champion/role's games with this first item.</p>
+  <div class="wrap"><table>
+    <thead><tr>
+      <th class="l">Champion</th><th class="l">Role</th><th class="l">First item</th>
+      <th>Adj.</th><th>Δ</th><th>Win rate</th><th>95% CI</th><th>Games</th><th>Pick</th><th>Done at</th>
+    </tr></thead>
+    <tbody>
+    {{range .Items}}
+      <tr data-role="{{.Role}}" data-text="{{.Champion}} {{.Item}}">
+        <td class="l strong">{{.Champion}}</td><td class="l">{{roleName .Role}}</td><td class="l">{{.Item}}</td>
+        <td class="strong">{{pct .Adjusted}}</td><td class="{{deltaClass .Delta}}">{{signed .Delta}}</td>
+        <td>{{pct .WinRate}}</td><td class="ci">{{pct .CILow}}–{{pct .CIHigh}}</td>
+        <td>{{.Games}}</td><td>{{pct .PickRate}}</td><td>{{mins .AvgTimeMin}}</td>
+      </tr>
+    {{else}}<tr><td colspan="10" class="empty l">Not enough data yet.</td></tr>{{end}}
+    </tbody>
+  </table></div>
+
+  <h2 id="champs">By champion</h2>
+  <p class="note">The normal tier list: champion + role, all builds together.</p>
+  <div class="wrap"><table>
+    <thead><tr>
+      <th class="l">Champion</th><th class="l">Role</th><th>Adj.</th><th>Win rate</th><th>95% CI</th><th>Games</th>
+    </tr></thead>
+    <tbody>
+    {{range .ChampRoles}}
+      <tr data-role="{{.Role}}" data-text="{{.Champion}}">
+        <td class="l strong">{{.Champion}}</td><td class="l">{{roleName .Role}}</td>
+        <td class="strong">{{pct .Adjusted}}</td><td>{{pct .WinRate}}</td>
+        <td class="ci">{{pct .CILow}}–{{pct .CIHigh}}</td><td>{{.Games}}</td>
+      </tr>
+    {{else}}<tr><td colspan="6" class="empty l">Not enough data yet.</td></tr>{{end}}
+    </tbody>
+  </table></div>
+</main>
+<script>
+  const role = document.getElementById('role'), search = document.getElementById('search');
+  function apply() {
+    const r = role.value, q = search.value.trim().toLowerCase();
+    document.querySelectorAll('tr[data-role]').forEach(tr => {
+      const ok = (!r || tr.dataset.role === r) && (!q || tr.dataset.text.toLowerCase().includes(q));
+      tr.hidden = !ok;
+    });
+  }
+  role.addEventListener('change', apply);
+  search.addEventListener('input', apply);
+</script>
+</body>
+</html>

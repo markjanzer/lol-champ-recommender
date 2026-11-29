@@ -8,3 +8,6 @@
 # Build
 /next/.next
 .vercel
+
+# Generated readouts
+/readout
