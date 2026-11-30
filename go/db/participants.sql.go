@@ -96,6 +96,59 @@ func (q *Queries) CreateParticipant(ctx context.Context, arg CreateParticipantPa
 	return err
 }
 
+const duoStats = `-- name: DuoStats :many
+SELECT a.champion_id, a.team_position,
+  b.champion_id AS other_champion_id,
+  COUNT(*)::BIGINT AS games,
+  SUM(CASE WHEN a.win THEN 1 ELSE 0 END)::BIGINT AS wins
+FROM participants a
+JOIN participants b ON b.match_id = a.match_id AND b.team = a.team AND b.participant_id <> a.participant_id
+JOIN matches m ON m.match_id = a.match_id
+WHERE m.game_version LIKE ANY($1::TEXT[]) AND a.team_position <> ''
+GROUP BY a.champion_id, a.team_position, b.champion_id
+HAVING COUNT(*) >= $2::BIGINT
+`
+
+type DuoStatsParams struct {
+	Patterns []string
+	MinGames int64
+}
+
+type DuoStatsRow struct {
+	ChampionID      int32
+	TeamPosition    string
+	OtherChampionID int32
+	Games           int64
+	Wins            int64
+}
+
+// Champion in a role with an allied champion in any role.
+func (q *Queries) DuoStats(ctx context.Context, arg DuoStatsParams) ([]DuoStatsRow, error) {
+	rows, err := q.db.Query(ctx, duoStats, arg.Patterns, arg.MinGames)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DuoStatsRow
+	for rows.Next() {
+		var i DuoStatsRow
+		if err := rows.Scan(
+			&i.ChampionID,
+			&i.TeamPosition,
+			&i.OtherChampionID,
+			&i.Games,
+			&i.Wins,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const firstItemStats = `-- name: FirstItemStats :many
 SELECT p.champion_id, p.team_position,
   p.first_item_id::INTEGER AS first_item_id,
@@ -134,6 +187,60 @@ func (q *Queries) FirstItemStats(ctx context.Context, gameVersion string) ([]Fir
 			&i.Games,
 			&i.Wins,
 			&i.AvgTimeMs,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const matchupStats = `-- name: MatchupStats :many
+SELECT a.champion_id, a.team_position,
+  b.champion_id AS other_champion_id,
+  COUNT(*)::BIGINT AS games,
+  SUM(CASE WHEN a.win THEN 1 ELSE 0 END)::BIGINT AS wins
+FROM participants a
+JOIN participants b ON b.match_id = a.match_id AND b.team <> a.team
+JOIN matches m ON m.match_id = a.match_id
+WHERE m.game_version LIKE ANY($1::TEXT[]) AND a.team_position <> ''
+GROUP BY a.champion_id, a.team_position, b.champion_id
+HAVING COUNT(*) >= $2::BIGINT
+`
+
+type MatchupStatsParams struct {
+	Patterns []string
+	MinGames int64
+}
+
+type MatchupStatsRow struct {
+	ChampionID      int32
+	TeamPosition    string
+	OtherChampionID int32
+	Games           int64
+	Wins            int64
+}
+
+// Champion in a role against an enemy champion in any role (enemy roles are
+// unknown in champ select). Wins are the first champion's.
+func (q *Queries) MatchupStats(ctx context.Context, arg MatchupStatsParams) ([]MatchupStatsRow, error) {
+	rows, err := q.db.Query(ctx, matchupStats, arg.Patterns, arg.MinGames)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MatchupStatsRow
+	for rows.Next() {
+		var i MatchupStatsRow
+		if err := rows.Scan(
+			&i.ChampionID,
+			&i.TeamPosition,
+			&i.OtherChampionID,
+			&i.Games,
+			&i.Wins,
 		); err != nil {
 			return nil, err
 		}
@@ -191,6 +298,52 @@ func (q *Queries) ParticipantGameVersions(ctx context.Context) ([]string, error)
 			return nil, err
 		}
 		items = append(items, game_version)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const pooledChampionRoleStats = `-- name: PooledChampionRoleStats :many
+
+SELECT p.champion_id, p.team_position,
+  COUNT(*)::BIGINT AS games,
+  SUM(CASE WHEN p.win THEN 1 ELSE 0 END)::BIGINT AS wins
+FROM participants p
+JOIN matches m ON m.match_id = p.match_id
+WHERE m.game_version LIKE ANY($1::TEXT[]) AND p.team_position <> ''
+GROUP BY p.champion_id, p.team_position
+`
+
+type PooledChampionRoleStatsRow struct {
+	ChampionID   int32
+	TeamPosition string
+	Games        int64
+	Wins         int64
+}
+
+// Draft helper matchups and duos (draft_matchups.json). @patterns is a list of
+// LIKE patterns for the patches to pool, e.g. '{16.23.%,16.22.%}'.
+// Games and wins per champion and role, over the pooled patches.
+func (q *Queries) PooledChampionRoleStats(ctx context.Context, patterns []string) ([]PooledChampionRoleStatsRow, error) {
+	rows, err := q.db.Query(ctx, pooledChampionRoleStats, patterns)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PooledChampionRoleStatsRow
+	for rows.Next() {
+		var i PooledChampionRoleStatsRow
+		if err := rows.Scan(
+			&i.ChampionID,
+			&i.TeamPosition,
+			&i.Games,
+			&i.Wins,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
