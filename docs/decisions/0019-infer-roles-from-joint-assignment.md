@@ -17,6 +17,7 @@ The details below were the agent's choices while implementing LOL-6. Mark hasn't
 
 - `internal/roles` lists every way to give a team's unassigned champions distinct roles, weights each by the product of the champions' play rates in their roles, and normalises. Roles the client assigned to teammates are taken. Hovers count as champions. Empty slots are ignored.
 - The role shown for a champion is its role in the single most likely assignment. That is what guarantees no two champions share a role. The percentage next to it is the champion's probability of that role over all assignments.
+- When that probability is under 95%, the card also lists the next two most likely roles with their percentages, dimmer (`~Support 36% · Jungle 31% · Top 31%`). Mark, 2026-11-30: DraftGap shows how confident it is in each role, "that could be good", and "maybe if it's under 95%". Two roles, and nothing under 1%, were the agent's choices to keep the card to one line.
 - Play rate is `(games in role + 1) / (games + 5)`. A role we have never seen a champion in is unlikely but possible, and a champion with no data is equally likely everywhere.
 - Game counts come from `draft_matchups.json`. It already has a row for every champion/role with at least one game, pooled over two patches (0014), so no new file or field was needed. If it isn't loaded, the counts in `draft_stats.json` are used (rows with 30+ games only).
 - Stats on a card are looked up for the inferred role. If that role has no row, the card says "not enough games for this role", the same as an assigned role (0011).

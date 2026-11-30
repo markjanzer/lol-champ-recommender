@@ -32,11 +32,26 @@ type Player struct {
 	// assigned by the client (enemies, blind pick) and we inferred it from
 	// the whole team's play rates (internal/roles). RoleProb is then how
 	// likely that role is, 0 to 1.
-	Role        string                `json:"role,omitempty"`
-	RoleGuessed bool                  `json:"role_guessed,omitempty"`
-	RoleProb    float64               `json:"role_prob,omitempty"`
-	Stats       *draftstats.ChampRole `json:"stats,omitempty"`
+	Role        string  `json:"role,omitempty"`
+	RoleGuessed bool    `json:"role_guessed,omitempty"`
+	RoleProb    float64 `json:"role_prob,omitempty"`
+	// RoleAlts is the other roles the champion might be playing, most
+	// likely first. Only set when the guess is under SureRole.
+	RoleAlts []roles.Alt           `json:"role_alts,omitempty"`
+	Stats    *draftstats.ChampRole `json:"stats,omitempty"`
 }
+
+// SureRole is how likely an inferred role must be to show it on its own.
+// Below it the card also lists the next most likely roles (Mark, 2026-11-30:
+// "maybe if it's under 95%").
+const SureRole = 0.95
+
+// MaxRoleAlts is how many other roles a card lists, and MinRoleAlt the least
+// likely one worth listing.
+const (
+	MaxRoleAlts = 2
+	MinRoleAlt  = 0.01
+)
 
 // Build makes the view. stats and matchups may be nil (not loaded yet). Role
 // inference uses the matchup file's game counts, which cover every
@@ -86,6 +101,13 @@ func player(m lcu.Member, locked map[int]bool, me int, stats *draftstats.Index, 
 	p.Role = Role(m.AssignedPosition)
 	if g, ok := guesses[m.CellID]; ok && p.ChampionID != 0 {
 		p.Role, p.RoleGuessed, p.RoleProb = g.Role, true, g.Prob
+		if g.Prob < SureRole {
+			for _, a := range g.Others {
+				if len(p.RoleAlts) < MaxRoleAlts && a.Prob >= MinRoleAlt {
+					p.RoleAlts = append(p.RoleAlts, a)
+				}
+			}
+		}
 	}
 	if p.ChampionID == 0 || stats == nil {
 		return p

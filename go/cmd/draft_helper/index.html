@@ -22,6 +22,7 @@
   .icon { width:48px; height:48px; border-radius:4px; background:#0b0d10; }
   .name { font-weight:600; }
   .tag { font-size:11px; color:var(--dim); margin-left:6px; }
+  .tag .alts { opacity:.65; }
   .wr { color:var(--dim); font-size:12px; }
   table { border-collapse:collapse; margin-top:6px; width:100%; font-size:12px; }
   td { padding:2px 6px 2px 0; white-space:nowrap; }
@@ -173,7 +174,9 @@ function card(p) {
   }
   // ~ marks a role we inferred from the team's picks, with how likely it is.
   const prob = p.role_guessed && p.role_prob ? " " + Math.round(p.role_prob * 100) + "%" : "";
-  const role = p.role ? (p.role_guessed ? "~" : "") + ROLE[p.role] + prob : "";
+  // Under 95% sure, the next most likely roles follow, dimmer.
+  const alts = (p.role_alts || []).map(a => ` · ${ROLE[a.role]} ${Math.round(a.prob * 100)}%`).join("");
+  const role = p.role ? (p.role_guessed ? "~" : "") + ROLE[p.role] + prob + (alts ? `<span class="alts">${alts}</span>` : "") : "";
   let body = `<div><span class="name">${esc(p.champion || "Champion " + p.champion_id)}</span>` +
     `<span class="tag">${role}${STATE[p.state] ? " · " + STATE[p.state] : ""}</span>`;
   const s = p.stats;

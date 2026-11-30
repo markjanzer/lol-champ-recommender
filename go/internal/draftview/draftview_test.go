@@ -91,6 +91,10 @@ func TestBuildInfersRolesJointly(t *testing.T) {
 	if mal.Role != "JUNGLE" || !mal.RoleGuessed || mal.RoleProb < 0.5 || mal.Stats == nil || mal.Stats.Role != "JUNGLE" {
 		t.Errorf("enemy Malphite: %+v", mal)
 	}
+	// Both are sure guesses (over SureRole), so no other roles are listed.
+	if len(mal.RoleAlts) != 0 || len(garen.RoleAlts) != 0 {
+		t.Errorf("sure guesses list no other roles: Malphite %+v, Garen %+v", mal.RoleAlts, garen.RoleAlts)
+	}
 	// Garen has no stats row: the inferred role still shows, with no stats.
 	if garen.Role != "TOP" || !garen.RoleGuessed || garen.RoleProb < 0.9 || garen.Stats != nil {
 		t.Errorf("enemy Garen: %+v", garen)
@@ -107,6 +111,9 @@ func TestBuildInfersRolesJointly(t *testing.T) {
 	v = Build(s, testStats(), matchups)
 	if a := v.MyTeam[0]; a.Role != "TOP" || !a.RoleGuessed || a.RoleProb == 0 {
 		t.Errorf("blind pick ally Malphite: %+v", a)
+	} else if a.RoleProb >= SureRole || len(a.RoleAlts) == 0 || len(a.RoleAlts) > MaxRoleAlts || a.RoleAlts[0].Role != "JUNGLE" {
+		// Top about 3 in 4: an unsure guess lists the next roles.
+		t.Errorf("unsure guess should list other roles, jungle first: %+v", a)
 	}
 }
 

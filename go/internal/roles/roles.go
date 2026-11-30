@@ -10,6 +10,7 @@
 package roles
 
 import (
+	"sort"
 	"strings"
 
 	"lol-champ-recommender/internal/lcu"
@@ -23,6 +24,15 @@ var All = []string{"TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY"}
 type Guess struct {
 	Role string
 	Prob float64
+	// Others is the champion's other possible roles, most likely first.
+	// One of them can be more likely than Role (see decision 0019).
+	Others []Alt
+}
+
+// Alt is a role and the probability the champion plays it.
+type Alt struct {
+	Role string  `json:"role"`
+	Prob float64 `json:"prob"`
 }
 
 // Games returns how many games we have of a champion in a role.
@@ -86,6 +96,13 @@ func Predict(champions []int32, open []string, games Games) []Guess {
 	out := make([]Guess, n)
 	for i, j := range best {
 		out[i] = Guess{Role: open[j], Prob: sum[i][j] / total}
+		for k, r := range open {
+			if k != j {
+				out[i].Others = append(out[i].Others, Alt{Role: r, Prob: sum[i][k] / total})
+			}
+		}
+		others := out[i].Others
+		sort.SliceStable(others, func(a, b int) bool { return others[a].Prob > others[b].Prob })
 	}
 	return out
 }

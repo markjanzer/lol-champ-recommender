@@ -34,6 +34,17 @@ func TestPredictJoint(t *testing.T) {
 	if g[0].Prob < 0.5 || g[1].Prob < 0.9 {
 		t.Errorf("probabilities: %+v", g)
 	}
+	// The other four roles, most likely first, summing to the rest.
+	sum := g[0].Prob
+	for i, a := range g[0].Others {
+		sum += a.Prob
+		if a.Role == g[0].Role || (i > 0 && a.Prob > g[0].Others[i-1].Prob) {
+			t.Errorf("others: %+v", g[0].Others)
+		}
+	}
+	if len(g[0].Others) != 4 || math.Abs(sum-1) > 1e-9 {
+		t.Errorf("others should cover the rest: %+v (sum %v)", g[0].Others, sum)
+	}
 
 	// A full team never shares a role, including the champion with no data.
 	g = Predict([]int32{54, 86, 22, 117, 999}, All, games)
