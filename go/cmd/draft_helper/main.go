@@ -19,9 +19,11 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os/exec"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 
@@ -216,16 +218,39 @@ func (a *app) loadMatchups(url string) {
 // poll fetches url now and then every 30 minutes, or every minute while
 // handle reports nothing loaded yet.
 func poll[T any](url string, handle func(T, error) bool) {
-	httpc := &http.Client{Timeout: 60 * time.Second}
+	httpc := &http.Client{
+		Timeout: 60 * time.Second,
+		// A firewalled port just hangs; fail fast so the fallback gets a turn.
+		Transport: &http.Transport{DialContext: (&net.Dialer{Timeout: 5 * time.Second}).DialContext},
+	}
 	for {
 		var v T
 		err := fetchJSON(httpc, url, &v)
+		if err != nil {
+			if alt := fallbackURL(url); alt != "" {
+				var w T
+				if altErr := fetchJSON(httpc, alt, &w); altErr == nil {
+					v, err = w, nil
+				}
+			}
+		}
 		if handle(v, err) {
 			time.Sleep(30 * time.Minute)
 		} else {
 			time.Sleep(time.Minute)
 		}
 	}
+}
+
+// fallbackURL swaps the VPS's public address for its Tailscale address. Port
+// 8080 isn't reachable from the internet (the VPS firewall blocks it), so a PC
+// on the tailnet gets the stats this way. Returns "" if there's no fallback.
+func fallbackURL(url string) string {
+	const public, tailnet = "//192.99.71.205:8080/", "//100.106.115.1:8080/"
+	if !strings.Contains(url, public) {
+		return ""
+	}
+	return strings.Replace(url, public, tailnet, 1)
 }
 
 func fetchJSON(c *http.Client, url string, v any) error {
