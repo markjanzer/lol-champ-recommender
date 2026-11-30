@@ -22,7 +22,7 @@ Work to do lives in Linear (team `LOL`), not here.
 | [0008](0008-serve-readout-publicly-over-http.md) | Serve the readout over plain HTTP on port 8080, regenerated hourly | 2026-11-29 | accepted |
 | [0009](0009-track-work-in-linear-decisions-in-repo.md) | Track work in Linear (team LOL); keep decisions in docs/decisions | 2026-11-30 | accepted |
 | [0010](0010-decision-records-are-a-log-not-a-law.md) | Decision records are a log, not a law | 2026-11-30 | accepted |
-| [0011](0011-draft-helper-from-scratch-as-go-exe.md) | Build the draft helper from scratch as a Go .exe with a local browser page | 2026-11-30 | accepted |
+| [0011](0011-draft-helper-from-scratch-as-go-exe.md) | Build the draft helper from scratch as a Go .exe with a local browser page | 2026-11-30 | partly superseded by 0019 |
 | [0012](0012-draft-helper-fetches-stats-from-vps.md) | The draft helper fetches its stats as JSON from the public readout server | 2026-11-30 | accepted |
 | [0013](0013-pick-suggestions-additive-shrunk-deltas.md) | Score pick suggestions as base win rate plus shrunk matchup and duo deltas | 2026-11-30 | partly superseded by 0015 |
 | [0014](0014-draft-matchups-json-pools-two-patches.md) | Matchup and duo counts go in a separate draft_matchups.json, pooled over two patches | 2026-11-30 | accepted |
@@ -30,3 +30,4 @@ Work to do lives in Linear (team `LOL`), not here.
 | [0016](0016-items-only-on-your-own-card.md) | The draft helper only shows first items for your own pick | 2026-11-30 | accepted |
 | [0017](0017-group-first-items-into-archetype-rows.md) | Report builds as one row per item archetype (planned, LOL-7) | 2026-11-30 | accepted |
 | [0018](0018-no-aram-support.md) | No ARAM or ARAM Mayhem pick suggestions | 2026-11-30 | accepted |
+| [0019](0019-infer-roles-from-joint-assignment.md) | Infer unassigned roles from the team's joint role assignment | 2026-11-30 | accepted |

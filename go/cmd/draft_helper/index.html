@@ -71,7 +71,7 @@
 <script>
 (() => {
   const ROLES = [["", "Auto"], ["TOP", "Top"], ["JUNGLE", "Jungle"], ["MIDDLE", "Mid"], ["BOTTOM", "Bot"], ["UTILITY", "Support"]];
-  const SOURCE = { assigned:"assigned", hover:"your hover's main role", chosen:"chosen" };
+  const SOURCE = { assigned:"assigned", hover:"your hover's likely role", chosen:"chosen" };
   const icon = id => `https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/champion-icons/${id}.png`;
   const p1 = v => (v * 100).toFixed(1) + "%";
   const d1 = v => (v >= 0 ? "+" : "") + (v * 100).toFixed(1);
@@ -171,12 +171,14 @@ function card(p) {
     const role = p.role ? ROLE[p.role] : "";
     return `<div class="${cls}"><div class="icon"></div><div><span class="name">${p.is_me ? "You" : "—"}</span><span class="tag">${role}</span></div></div>`;
   }
-  const role = p.role ? (p.role_guessed ? "~" : "") + ROLE[p.role] : "";
+  // ~ marks a role we inferred from the team's picks, with how likely it is.
+  const prob = p.role_guessed && p.role_prob ? " " + Math.round(p.role_prob * 100) + "%" : "";
+  const role = p.role ? (p.role_guessed ? "~" : "") + ROLE[p.role] + prob : "";
   let body = `<div><span class="name">${esc(p.champion || "Champion " + p.champion_id)}</span>` +
     `<span class="tag">${role}${STATE[p.state] ? " · " + STATE[p.state] : ""}</span>`;
   const s = p.stats;
   if (!s) {
-    body += `<div class="none">Not enough games in our data${p.role && !p.role_guessed ? " for this role" : ""}.</div>`;
+    body += `<div class="none">Not enough games in our data${p.role ? " for this role" : ""}.</div>`;
   } else {
     body += `<div class="wr">${pct(s.adjusted)} win rate · ${s.games} games</div>`;
     if (!p.is_me) {

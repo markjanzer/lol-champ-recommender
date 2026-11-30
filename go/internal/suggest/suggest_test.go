@@ -172,7 +172,7 @@ func TestForSession(t *testing.T) {
 		t.Errorf("Malphite is picked, so no top candidates: %+v", res)
 	}
 
-	// No assigned role: fall back to the hover's most-played role.
+	// No assigned role: infer it from the hover (and the rest of the team).
 	s := loadSession(t)
 	s.MyTeam[1].AssignedPosition = ""
 	res = ForSession(s, ix, nil, "", 10, DefaultOptions)

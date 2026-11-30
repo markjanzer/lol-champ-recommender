@@ -4,13 +4,14 @@ import (
 	"lol-champ-recommender/internal/draftstats"
 	"lol-champ-recommender/internal/draftview"
 	"lol-champ-recommender/internal/lcu"
+	"lol-champ-recommender/internal/roles"
 )
 
 // Where the role being suggested for came from.
 const (
 	RoleChosen   = "chosen"   // picked on the page
 	RoleAssigned = "assigned" // the client's assigned position
-	RoleHover    = "hover"    // most-played role of the local player's hover or pick
+	RoleHover    = "hover"    // inferred role of the local player's hover or pick (internal/roles)
 )
 
 // Result is the suggestions section of the helper's /api/state.
@@ -75,8 +76,12 @@ func ForSession(s *lcu.Session, ix *draftstats.MatchupIndex, stats *draftstats.I
 		res.Role, res.RoleSource = chosenRole, RoleChosen
 	case assigned != "":
 		res.Role, res.RoleSource = assigned, RoleAssigned
-	case res.Mine != 0 && ix != nil && ix.MostPlayedRole(res.Mine) != "":
-		res.Role, res.RoleSource = ix.MostPlayedRole(res.Mine), RoleHover
+	case res.Mine != 0 && ix != nil && ix.Champion(res.Mine).Games > 0:
+		// Blind pick: the same joint inference as the cards, so the
+		// suggestions are for the role the local player's card shows.
+		if g, ok := roles.ForTeam(s.MyTeam, ix.RoleGames)[s.LocalPlayerCellID]; ok {
+			res.Role, res.RoleSource = g.Role, RoleHover
+		}
 	}
 	if ix == nil || res.Role == "" {
 		return res

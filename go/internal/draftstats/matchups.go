@@ -90,6 +90,16 @@ func (ix *MatchupIndex) Row(championID int32, role string) *MatchupRow {
 	return ix.rows[key{championID, role}]
 }
 
+// RoleGames returns a champion's games in a role (0 if none). Every
+// champion/role with at least one game has a row, so these are the play rates
+// role inference uses.
+func (ix *MatchupIndex) RoleGames(championID int32, role string) int64 {
+	if r := ix.rows[key{championID, role}]; r != nil {
+		return r.Games
+	}
+	return 0
+}
+
 // Champion returns a champion's games and wins over all roles.
 func (ix *MatchupIndex) Champion(championID int32) Record { return ix.champion[championID] }
 

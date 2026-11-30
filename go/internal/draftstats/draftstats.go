@@ -83,6 +83,15 @@ func (ix *Index) Lookup(championID int32, role string) (row *ChampRole, guessed 
 	return rows[0], true
 }
 
+// RoleGames returns the games in the champion/role row, or 0 if it has none
+// (rows under the file's MinGames aren't listed).
+func (ix *Index) RoleGames(championID int32, role string) int64 {
+	if cr, ok := ix.byKey[key{championID, role}]; ok {
+		return cr.Games
+	}
+	return 0
+}
+
 func (ix *Index) ChampionName(id int32) string {
 	return ix.File.Champions[id]
 }

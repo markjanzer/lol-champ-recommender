@@ -37,7 +37,7 @@ func loadSession(t *testing.T) *lcu.Session {
 }
 
 func TestBuild(t *testing.T) {
-	v := Build(loadSession(t), testStats())
+	v := Build(loadSession(t), testStats(), nil)
 	if v.Phase != "BAN_PICK" || len(v.MyTeam) != 5 || len(v.TheirTeam) != 5 {
 		t.Fatalf("unexpected view shape: %+v", v)
 	}
@@ -75,8 +75,43 @@ func TestBuild(t *testing.T) {
 	}
 }
 
+func TestBuildInfersRolesJointly(t *testing.T) {
+	// Garen only plays top, so enemy Malphite (mostly top) is moved to
+	// jungle, and gets jungle stats.
+	matchups := draftstats.NewMatchupIndex(draftstats.Matchups{Rows: []draftstats.MatchupRow{
+		{ChampionID: 54, Role: "TOP", Games: 900},
+		{ChampionID: 54, Role: "JUNGLE", Games: 300},
+		{ChampionID: 86, Role: "TOP", Games: 1000},
+	}})
+	s := loadSession(t)
+	s.TheirTeam[1].ChampionID = 86
+	v := Build(s, testStats(), matchups)
+
+	mal, garen := v.TheirTeam[0], v.TheirTeam[1]
+	if mal.Role != "JUNGLE" || !mal.RoleGuessed || mal.RoleProb < 0.5 || mal.Stats == nil || mal.Stats.Role != "JUNGLE" {
+		t.Errorf("enemy Malphite: %+v", mal)
+	}
+	// Garen has no stats row: the inferred role still shows, with no stats.
+	if garen.Role != "TOP" || !garen.RoleGuessed || garen.RoleProb < 0.9 || garen.Stats != nil {
+		t.Errorf("enemy Garen: %+v", garen)
+	}
+	// Assigned allies are untouched.
+	if a := v.MyTeam[0]; a.Role != "JUNGLE" || a.RoleGuessed || a.RoleProb != 0 {
+		t.Errorf("assigned ally: %+v", a)
+	}
+
+	// Blind pick: allies with no position are inferred the same way.
+	for i := range s.MyTeam {
+		s.MyTeam[i].AssignedPosition = ""
+	}
+	v = Build(s, testStats(), matchups)
+	if a := v.MyTeam[0]; a.Role != "TOP" || !a.RoleGuessed || a.RoleProb == 0 {
+		t.Errorf("blind pick ally Malphite: %+v", a)
+	}
+}
+
 func TestBuildWithoutStats(t *testing.T) {
-	v := Build(loadSession(t), nil)
+	v := Build(loadSession(t), nil, nil)
 	if p := v.MyTeam[0]; p.State != Locked || p.ChampionID != 54 || p.Stats != nil {
 		t.Errorf("without stats we still show the pick: %+v", p)
 	}

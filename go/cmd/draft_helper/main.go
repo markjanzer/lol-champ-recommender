@@ -148,7 +148,7 @@ func (a *app) state(ctx context.Context, chosenRole string) state {
 		st.Status = "idle"
 		return st
 	}
-	v := draftview.Build(session, stats)
+	v := draftview.Build(session, stats, matchups)
 	st.Status, st.View = "champ_select", &v
 	st.Suggest = &suggestInfo{
 		Result: suggest.ForSession(session, matchups, stats, chosenRole, 10, suggest.DefaultOptions),

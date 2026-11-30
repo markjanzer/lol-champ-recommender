@@ -2,7 +2,7 @@
 number: 0011
 title: Build the draft helper from scratch as a Go .exe with a local browser page
 date: 2026-11-30
-status: accepted
+status: partly superseded by 0019
 ---
 
 ## Context
