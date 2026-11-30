@@ -29,3 +29,4 @@ Work to do lives in Linear (team `LOL`), not here.
 | [0015](0015-suggestions-include-best-first-item.md) | Pick suggestions add the champion's best first item; candidates need 100 games | 2026-11-30 | accepted |
 | [0016](0016-items-only-on-your-own-card.md) | The draft helper only shows first items for your own pick | 2026-11-30 | accepted |
 | [0017](0017-group-first-items-into-archetype-rows.md) | Report builds as one row per item archetype (planned, LOL-7) | 2026-11-30 | accepted |
+| [0018](0018-no-aram-support.md) | No ARAM or ARAM Mayhem pick suggestions | 2026-11-30 | accepted |
