@@ -3,7 +3,11 @@
 // Also writes the draft helper's stats JSON and its matchup/duo JSON (see
 // internal/draftstats).
 //
-//	go run cmd/build_tier_list/main.go [--patch 16.23] [--min-games 100] [--k 100] [--out ../readout/build_tier_list.html]
+// Right after a patch the newest patch has few games, so until it has
+// --pool-below matches the readout and draft_stats.json also include the
+// patch before it (decision 0020). --patches N forces N patches.
+//
+//	go run cmd/build_tier_list/main.go [--patch 16.23] [--patches 0] [--pool-below 20000] [--min-games 100] [--k 100] [--out ../readout/build_tier_list.html]
 //	    [--json ../readout/draft_stats.json] [--json-min-games 30]
 //	    [--matchups-json ../readout/draft_matchups.json] [--matchups-min-games 10] [--matchups-patches 2]
 package main
@@ -28,6 +32,8 @@ import (
 
 func main() {
 	patch := flag.String("patch", "", "patch as major.minor, e.g. 16.23 (default: newest patch with participant data)")
+	patchesN := flag.Int("patches", 0, "how many patches the readout and draft_stats.json cover (--patch and the ones before it that have data); 0 = automatic, see --pool-below")
+	poolBelow := flag.Int64("pool-below", 20000, "with --patches 0, include the previous patch while the newest has fewer matches than this")
 	minGames := flag.Int64("min-games", 100, "minimum games for a row to be shown")
 	k := flag.Float64("k", 100, "prior strength (in games) for adjusted win rate")
 	out := flag.String("out", "../readout/build_tier_list.html", "output HTML path")
@@ -46,10 +52,15 @@ func main() {
 	defer dbConn.Close(ctx)
 	q := dbConn.Queries
 
-	versions, err := q.ParticipantGameVersions(ctx)
+	versionRows, err := q.ParticipantGameVersions(ctx)
 	if err != nil {
 		log.Fatal(err)
 	}
+	versions := make([]string, len(versionRows))
+	for i, v := range versionRows {
+		versions[i] = v.GameVersion
+	}
+	patchMatches := tierlist.PatchMatches(versionRows)
 	if *patch == "" {
 		latest, err := version.GetLatest(versions)
 		if err != nil {
@@ -57,13 +68,22 @@ func main() {
 		}
 		*patch = fmt.Sprintf("%d.%d", latest.Major, latest.Minor)
 	}
-	pattern := *patch + ".%"
-
-	roleStats, err := q.ChampionRoleStats(ctx, pattern)
+	readoutPatches, err := tierlist.ReadoutPatches(versions, patchMatches, *patch, *patchesN, *poolBelow)
 	if err != nil {
 		log.Fatal(err)
 	}
-	itemStats, err := q.FirstItemStats(ctx, pattern)
+	patterns := tierlist.LikePatterns(readoutPatches)
+	poolNote := ""
+	if *patchesN == 0 && len(readoutPatches) > 1 {
+		poolNote = fmt.Sprintf("Patch %s only has ~%d matches so far (under %d), so %s is included too.",
+			*patch, patchMatches[*patch], *poolBelow, tierlist.JoinPatches(readoutPatches[1:]))
+	}
+
+	roleStats, err := q.ChampionRoleStats(ctx, patterns)
+	if err != nil {
+		log.Fatal(err)
+	}
+	itemStats, err := q.FirstItemStats(ctx, patterns)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -83,16 +103,31 @@ func main() {
 		return fmt.Sprintf("Champion %d", id)
 	}
 
-	catalog, err := items.NewCatalogCache().ForGameVersion(*patch + ".0.0")
-	if err != nil {
-		log.Fatalf("loading item names: %v", err)
+	// Item names from the newest patch, falling back to older pooled patches
+	// for items that were removed.
+	var catalogs []*items.Catalog
+	cache := items.NewCatalogCache()
+	for _, p := range readoutPatches {
+		c, err := cache.ForGameVersion(p + ".0.0")
+		if err != nil {
+			log.Fatalf("loading item names for %s: %v", p, err)
+		}
+		catalogs = append(catalogs, c)
 	}
-	itemName := func(id int32) string { return catalog.Name(int(id)) }
+	itemName := func(id int32) string {
+		for _, c := range catalogs {
+			if it, ok := c.Items[int(id)]; ok {
+				return it.Name
+			}
+		}
+		return catalogs[0].Name(int(id))
+	}
 
 	report := tierlist.Build(*patch, roleStats, itemStats, champName, itemName,
 		tierlist.Options{MinGames: *minGames, K: *k})
+	report.Patches, report.PoolNote = readoutPatches, poolNote
 
-	rankRows, err := q.MatchRankDistribution(ctx, pattern)
+	rankRows, err := q.MatchRankDistribution(ctx, patterns)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -120,6 +155,7 @@ func main() {
 	if *jsonOut != "" {
 		jsonReport := tierlist.Build(*patch, roleStats, itemStats, champName, itemName,
 			tierlist.Options{MinGames: *jsonMinGames, K: *k})
+		jsonReport.Patches = readoutPatches
 		stats := tierlist.DraftStats(jsonReport, champNames, time.Now())
 		if err := writeJSON(*jsonOut, stats); err != nil {
 			log.Fatal(err)
@@ -182,7 +218,10 @@ func writeJSON(path string, v any) error {
 
 func printSummary(r tierlist.Report) {
 	fmt.Printf("Patch %s: ~%d matches, %d champion/role rows, %d first-item rows (min %d games)\n",
-		r.Patch, r.Matches, len(r.ChampRoles), len(r.Items), r.MinGames)
+		r.PatchLabel(), r.Matches, len(r.ChampRoles), len(r.Items), r.MinGames)
+	if r.PoolNote != "" {
+		fmt.Println(r.PoolNote)
+	}
 
 	if len(r.Ranks) > 0 {
 		fmt.Print("Sample by rank:")

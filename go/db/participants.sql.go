@@ -17,7 +17,7 @@ SELECT p.champion_id, p.team_position,
   SUM(CASE WHEN p.win THEN 1 ELSE 0 END)::BIGINT AS wins
 FROM participants p
 JOIN matches m ON m.match_id = p.match_id
-WHERE m.game_version LIKE $1 AND p.team_position <> ''
+WHERE m.game_version LIKE ANY($1::TEXT[]) AND p.team_position <> ''
 GROUP BY p.champion_id, p.team_position
 `
 
@@ -28,9 +28,10 @@ type ChampionRoleStatsRow struct {
 	Wins         int64
 }
 
-// $1 is a LIKE pattern for the patch, e.g. '16.23.%'.
-func (q *Queries) ChampionRoleStats(ctx context.Context, gameVersion string) ([]ChampionRoleStatsRow, error) {
-	rows, err := q.db.Query(ctx, championRoleStats, gameVersion)
+// @patterns is a list of LIKE patterns for the readout's patches, e.g.
+// '{16.23.%}' or '{16.24.%,16.23.%}' right after a patch.
+func (q *Queries) ChampionRoleStats(ctx context.Context, patterns []string) ([]ChampionRoleStatsRow, error) {
+	rows, err := q.db.Query(ctx, championRoleStats, patterns)
 	if err != nil {
 		return nil, err
 	}
@@ -157,7 +158,7 @@ SELECT p.champion_id, p.team_position,
   AVG(p.first_item_time_ms)::FLOAT8 AS avg_time_ms
 FROM participants p
 JOIN matches m ON m.match_id = p.match_id
-WHERE m.game_version LIKE $1 AND p.team_position <> '' AND p.first_item_id IS NOT NULL
+WHERE m.game_version LIKE ANY($1::TEXT[]) AND p.team_position <> '' AND p.first_item_id IS NOT NULL
 GROUP BY p.champion_id, p.team_position, p.first_item_id
 `
 
@@ -170,9 +171,9 @@ type FirstItemStatsRow struct {
 	AvgTimeMs    float64
 }
 
-// $1 is a LIKE pattern for the patch, e.g. '16.23.%'.
-func (q *Queries) FirstItemStats(ctx context.Context, gameVersion string) ([]FirstItemStatsRow, error) {
-	rows, err := q.db.Query(ctx, firstItemStats, gameVersion)
+// @patterns as for ChampionRoleStats.
+func (q *Queries) FirstItemStats(ctx context.Context, patterns []string) ([]FirstItemStatsRow, error) {
+	rows, err := q.db.Query(ctx, firstItemStats, patterns)
 	if err != nil {
 		return nil, err
 	}
@@ -281,23 +282,30 @@ func (q *Queries) NextPlayerFromServer(ctx context.Context, serverID string) (st
 }
 
 const participantGameVersions = `-- name: ParticipantGameVersions :many
-SELECT DISTINCT m.game_version FROM matches m
+SELECT m.game_version, COUNT(*)::BIGINT AS matches FROM matches m
 WHERE EXISTS (SELECT 1 FROM participants p WHERE p.match_id = m.match_id)
+GROUP BY m.game_version
 `
 
-func (q *Queries) ParticipantGameVersions(ctx context.Context) ([]string, error) {
+type ParticipantGameVersionsRow struct {
+	GameVersion string
+	Matches     int64
+}
+
+// Matches per full game version, counting only matches with participant data.
+func (q *Queries) ParticipantGameVersions(ctx context.Context) ([]ParticipantGameVersionsRow, error) {
 	rows, err := q.db.Query(ctx, participantGameVersions)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []string
+	var items []ParticipantGameVersionsRow
 	for rows.Next() {
-		var game_version string
-		if err := rows.Scan(&game_version); err != nil {
+		var i ParticipantGameVersionsRow
+		if err := rows.Scan(&i.GameVersion, &i.Matches); err != nil {
 			return nil, err
 		}
-		items = append(items, game_version)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

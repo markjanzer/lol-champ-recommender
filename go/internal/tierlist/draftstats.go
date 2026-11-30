@@ -10,7 +10,7 @@ import (
 // DraftStats converts a report into the draft helper's JSON shape.
 func DraftStats(r Report, champions map[int32]string, now time.Time) draftstats.File {
 	f := draftstats.File{
-		Patch: r.Patch, GeneratedAt: now.UTC(), MinGames: r.MinGames, K: r.K, Matches: r.Matches,
+		Patch: r.PatchLabel(), Patches: r.Patches, GeneratedAt: now.UTC(), MinGames: r.MinGames, K: r.K, Matches: r.Matches,
 		Champions: champions, ChampRoles: []draftstats.ChampRole{},
 	}
 	index := map[key]int{}

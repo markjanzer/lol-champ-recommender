@@ -26,17 +26,18 @@ WHERE NOT EXISTS (
 ORDER BY RANDOM()
 LIMIT 1;
 
--- $1 is a LIKE pattern for the patch, e.g. '16.23.%'.
+-- @patterns is a list of LIKE patterns for the readout's patches, e.g.
+-- '{16.23.%}' or '{16.24.%,16.23.%}' right after a patch.
 -- name: ChampionRoleStats :many
 SELECT p.champion_id, p.team_position,
   COUNT(*)::BIGINT AS games,
   SUM(CASE WHEN p.win THEN 1 ELSE 0 END)::BIGINT AS wins
 FROM participants p
 JOIN matches m ON m.match_id = p.match_id
-WHERE m.game_version LIKE $1 AND p.team_position <> ''
+WHERE m.game_version LIKE ANY(@patterns::TEXT[]) AND p.team_position <> ''
 GROUP BY p.champion_id, p.team_position;
 
--- $1 is a LIKE pattern for the patch, e.g. '16.23.%'.
+-- @patterns as for ChampionRoleStats.
 -- name: FirstItemStats :many
 SELECT p.champion_id, p.team_position,
   p.first_item_id::INTEGER AS first_item_id,
@@ -45,12 +46,14 @@ SELECT p.champion_id, p.team_position,
   AVG(p.first_item_time_ms)::FLOAT8 AS avg_time_ms
 FROM participants p
 JOIN matches m ON m.match_id = p.match_id
-WHERE m.game_version LIKE $1 AND p.team_position <> '' AND p.first_item_id IS NOT NULL
+WHERE m.game_version LIKE ANY(@patterns::TEXT[]) AND p.team_position <> '' AND p.first_item_id IS NOT NULL
 GROUP BY p.champion_id, p.team_position, p.first_item_id;
 
+-- Matches per full game version, counting only matches with participant data.
 -- name: ParticipantGameVersions :many
-SELECT DISTINCT m.game_version FROM matches m
-WHERE EXISTS (SELECT 1 FROM participants p WHERE p.match_id = m.match_id);
+SELECT m.game_version, COUNT(*)::BIGINT AS matches FROM matches m
+WHERE EXISTS (SELECT 1 FROM participants p WHERE p.match_id = m.match_id)
+GROUP BY m.game_version;
 
 -- Draft helper matchups and duos (draft_matchups.json). @patterns is a list of
 -- LIKE patterns for the patches to pool, e.g. '{16.23.%,16.22.%}'.

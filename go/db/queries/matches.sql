@@ -67,9 +67,9 @@ GROUP BY 1, 2
 ORDER BY 1 DESC, 2 DESC
 LIMIT 2;
 
--- Matches on a patch by the solo tier of the player they were found through.
--- 'UNKNOWN' = no rank lookup (older matches), '' = unranked in solo queue.
--- $1 is a LIKE pattern for the patch, e.g. '16.23.%'.
+-- Matches on the readout's patches by the solo tier of the player they were
+-- found through. 'UNKNOWN' = no rank lookup (older matches), '' = unranked in
+-- solo queue. @patterns is a list of LIKE patterns, e.g. '{16.23.%}'.
 -- name: MatchRankDistribution :many
 SELECT COALESCE(r.solo_tier, 'UNKNOWN')::TEXT AS tier, COUNT(*)::BIGINT AS matches
 FROM matches m
@@ -79,5 +79,5 @@ LEFT JOIN LATERAL (
   ORDER BY pr.fetched_at DESC
   LIMIT 1
 ) r ON true
-WHERE m.game_version LIKE $1
+WHERE m.game_version LIKE ANY(@patterns::TEXT[])
 GROUP BY 1;

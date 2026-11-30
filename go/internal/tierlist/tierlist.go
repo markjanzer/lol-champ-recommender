@@ -62,7 +62,12 @@ type Gap struct {
 }
 
 type Report struct {
-	Patch      string
+	Patch string
+	// Patches the stats cover, newest first, filled in by the caller. More
+	// than one right after a patch (see ReadoutPatches). Empty means Patch.
+	Patches []string
+	// Why older patches are included, for the page header. Empty if not.
+	PoolNote   string
 	MinGames   int64
 	K          float64
 	Matches    int64 // approximate: player-games / 10

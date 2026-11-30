@@ -11,7 +11,10 @@ import (
 )
 
 type File struct {
+	// Patch is for display: "16.23", or "16.24 + 16.23" when the stats pool
+	// two patches right after a patch. Patches lists them, newest first.
 	Patch       string    `json:"patch"`
+	Patches     []string  `json:"patches,omitempty"`
 	GeneratedAt time.Time `json:"generated_at"`
 	MinGames    int64     `json:"min_games"`
 	K           float64   `json:"k"`

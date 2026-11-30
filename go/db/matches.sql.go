@@ -261,7 +261,7 @@ LEFT JOIN LATERAL (
   ORDER BY pr.fetched_at DESC
   LIMIT 1
 ) r ON true
-WHERE m.game_version LIKE $1
+WHERE m.game_version LIKE ANY($1::TEXT[])
 GROUP BY 1
 `
 
@@ -270,11 +270,11 @@ type MatchRankDistributionRow struct {
 	Matches int64
 }
 
-// Matches on a patch by the solo tier of the player they were found through.
-// 'UNKNOWN' = no rank lookup (older matches), ” = unranked in solo queue.
-// $1 is a LIKE pattern for the patch, e.g. '16.23.%'.
-func (q *Queries) MatchRankDistribution(ctx context.Context, gameVersion string) ([]MatchRankDistributionRow, error) {
-	rows, err := q.db.Query(ctx, matchRankDistribution, gameVersion)
+// Matches on the readout's patches by the solo tier of the player they were
+// found through. 'UNKNOWN' = no rank lookup (older matches), ” = unranked in
+// solo queue. @patterns is a list of LIKE patterns, e.g. '{16.23.%}'.
+func (q *Queries) MatchRankDistribution(ctx context.Context, patterns []string) ([]MatchRankDistributionRow, error) {
+	rows, err := q.db.Query(ctx, matchRankDistribution, patterns)
 	if err != nil {
 		return nil, err
 	}
