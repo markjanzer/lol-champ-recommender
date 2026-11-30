@@ -184,6 +184,8 @@ Rank by adjusted win rate. "Biggest gaps" = for each champion/role with ≥2 qua
 
 ## Phase 4 (later): DraftGap
 
+> Superseded: we built our own helper instead of forking. See decisions 0011 and 0012 (`go/cmd/draft_helper`).
+
 DraftGap is open source and gets matchup and synergy data from u.gg. Plan: fork it, leave its draft math alone, and add a "best first item for this champion/role" line after a pick is locked, reading a JSON file exported from the readout (`cmd/build_tier_list --json`). Decide after looking at Phase 2 output whether the build gaps are big enough to be worth it.
 
 ## Run order once implemented

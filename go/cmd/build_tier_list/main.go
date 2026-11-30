@@ -1,15 +1,20 @@
 // Writes the build-split tier list as a static HTML page.
 //
+// Also writes the draft helper's stats JSON (see internal/draftstats).
+//
 //	go run cmd/build_tier_list/main.go [--patch 16.23] [--min-games 100] [--k 100] [--out ../readout/build_tier_list.html]
+//	    [--json ../readout/draft_stats.json] [--json-min-games 30]
 package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"log"
 	"os"
 	"path/filepath"
+	"time"
 
 	"lol-champ-recommender/internal/database"
 	"lol-champ-recommender/internal/items"
@@ -22,6 +27,8 @@ func main() {
 	minGames := flag.Int64("min-games", 100, "minimum games for a row to be shown")
 	k := flag.Float64("k", 100, "prior strength (in games) for adjusted win rate")
 	out := flag.String("out", "../readout/build_tier_list.html", "output HTML path")
+	jsonOut := flag.String("json", "../readout/draft_stats.json", "draft helper stats JSON path (empty to skip)")
+	jsonMinGames := flag.Int64("json-min-games", 30, "minimum games for a row in the draft helper JSON")
 	flag.Parse()
 
 	ctx := context.Background()
@@ -102,6 +109,31 @@ func main() {
 	printSummary(report)
 	abs, _ := filepath.Abs(*out)
 	fmt.Printf("\nWrote %s\n", abs)
+
+	if *jsonOut != "" {
+		jsonReport := tierlist.Build(*patch, roleStats, itemStats, champName, itemName,
+			tierlist.Options{MinGames: *jsonMinGames, K: *k})
+		stats := tierlist.DraftStats(jsonReport, champNames, time.Now())
+		if err := writeJSON(*jsonOut, stats); err != nil {
+			log.Fatal(err)
+		}
+		abs, _ := filepath.Abs(*jsonOut)
+		fmt.Printf("Wrote %s (%d champion/role rows)\n", abs, len(stats.ChampRoles))
+	}
+}
+
+// writeJSON writes via a temp file and rename so the HTTP server never serves
+// a half-written file.
+func writeJSON(path string, v any) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
 }
 
 func printSummary(r tierlist.Report) {

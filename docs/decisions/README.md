@@ -22,3 +22,5 @@ Work to do lives in Linear (team `LOL`), not here.
 | [0008](0008-serve-readout-publicly-over-http.md) | Serve the readout over plain HTTP on port 8080, regenerated hourly | 2026-11-29 | accepted |
 | [0009](0009-track-work-in-linear-decisions-in-repo.md) | Track work in Linear (team LOL); keep decisions in docs/decisions | 2026-11-30 | accepted |
 | [0010](0010-decision-records-are-a-log-not-a-law.md) | Decision records are a log, not a law | 2026-11-30 | accepted |
+| [0011](0011-draft-helper-from-scratch-as-go-exe.md) | Build the draft helper from scratch as a Go .exe with a local browser page | 2026-11-30 | accepted |
+| [0012](0012-draft-helper-fetches-stats-from-vps.md) | The draft helper fetches its stats as JSON from the public readout server | 2026-11-30 | accepted |
