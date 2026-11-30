@@ -148,7 +148,7 @@ func TestForSession(t *testing.T) {
 	f.Rows[0].With = []draftstats.Pair{{22, 50, 40}}
 	ix := draftstats.NewMatchupIndex(f)
 
-	res := ForSession(loadSession(t), ix, "", 2, DefaultOptions)
+	res := ForSession(loadSession(t), ix, nil, "", 2, DefaultOptions)
 	if res.Role != "MIDDLE" || res.RoleSource != RoleAssigned || res.Mine != 157 {
 		t.Fatalf("result: %+v", res)
 	}
@@ -167,7 +167,7 @@ func TestForSession(t *testing.T) {
 
 	// Choosing a role on the page overrides the assigned one; picked
 	// champions are excluded there too.
-	res = ForSession(loadSession(t), ix, "TOP", 10, DefaultOptions)
+	res = ForSession(loadSession(t), ix, nil, "TOP", 10, DefaultOptions)
 	if res.Role != "TOP" || res.RoleSource != RoleChosen || len(res.Suggestions) != 0 {
 		t.Errorf("Malphite is picked, so no top candidates: %+v", res)
 	}
@@ -175,14 +175,57 @@ func TestForSession(t *testing.T) {
 	// No assigned role: fall back to the hover's most-played role.
 	s := loadSession(t)
 	s.MyTeam[1].AssignedPosition = ""
-	res = ForSession(s, ix, "", 10, DefaultOptions)
+	res = ForSession(s, ix, nil, "", 10, DefaultOptions)
 	if res.Role != "MIDDLE" || res.RoleSource != RoleHover {
 		t.Errorf("hover role: %+v", res)
 	}
 
 	// No data: no role guess and no suggestions, but no crash.
-	res = ForSession(s, nil, "", 10, DefaultOptions)
+	res = ForSession(s, nil, nil, "", 10, DefaultOptions)
 	if res.Role != "" || len(res.Suggestions) != 0 {
 		t.Errorf("without data: %+v", res)
+	}
+}
+
+func TestRankBuildLiftsChampion(t *testing.T) {
+	ix := testIndex()
+	// Lux is last on base rate, but her best first item is 6 points better
+	// than her average; a worse item and a negative one must not be used.
+	builds := func(champion int32, role string) []draftstats.Item {
+		if champion == 3 && role == "MIDDLE" {
+			return []draftstats.Item{
+				{ItemID: 10, Name: "Luden's Echo", Delta: -0.02},
+				{ItemID: 11, Name: "Blackfire Torch", Delta: 0.06},
+				{ItemID: 12, Name: "Malignance", Delta: 0.01},
+			}
+		}
+		return nil
+	}
+	got := Rank(ix, Input{Role: "MIDDLE", Builds: builds}, DefaultOptions)
+	var lux, ahri Suggestion
+	for _, s := range got {
+		switch s.ChampionID {
+		case 3:
+			lux = s
+		case 1:
+			ahri = s
+		}
+	}
+	if lux.Build == nil || lux.Build.Name != "Blackfire Torch" || !approx(lux.Score, lux.Base+0.06) {
+		t.Fatalf("Lux should get Blackfire Torch's delta: %+v", lux)
+	}
+	if lux.Score <= ahri.Score || ahri.Build != nil {
+		t.Errorf("build should lift Lux above Ahri: lux %v ahri %v", lux.Score, ahri.Score)
+	}
+}
+
+func TestRankBuildOnlyWhenPositive(t *testing.T) {
+	builds := func(int32, string) []draftstats.Item {
+		return []draftstats.Item{{ItemID: 10, Name: "Bad", Delta: -0.01}}
+	}
+	for _, s := range Rank(testIndex(), Input{Role: "MIDDLE", Builds: builds}, DefaultOptions) {
+		if s.Build != nil || !approx(s.Score, s.Base) {
+			t.Errorf("no item beats average, so no build and no change: %+v", s)
+		}
 	}
 }

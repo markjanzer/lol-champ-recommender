@@ -25,8 +25,17 @@ type Result struct {
 // ForSession ranks picks for the local player. chosenRole (a Riot
 // teamPosition, or "") overrides the assigned role. It returns the top limit
 // suggestions, plus the local player's own hover/pick if it ranks lower.
-func ForSession(s *lcu.Session, ix *draftstats.MatchupIndex, chosenRole string, limit int, opts Options) Result {
+// stats (optional) supplies first-item builds.
+func ForSession(s *lcu.Session, ix *draftstats.MatchupIndex, stats *draftstats.Index, chosenRole string, limit int, opts Options) Result {
 	in := Input{Excluded: map[int32]bool{}}
+	if stats != nil {
+		in.Builds = func(champion int32, role string) []draftstats.Item {
+			if row, _ := stats.Lookup(champion, role); row != nil {
+				return row.Items
+			}
+			return nil
+		}
+	}
 	res := Result{Suggestions: []Suggestion{}}
 	var assigned string
 	for _, m := range s.MyTeam {

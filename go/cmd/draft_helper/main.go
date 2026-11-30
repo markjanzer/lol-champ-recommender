@@ -149,7 +149,7 @@ func (a *app) state(ctx context.Context, chosenRole string) state {
 	v := draftview.Build(session, stats)
 	st.Status, st.View = "champ_select", &v
 	st.Suggest = &suggestInfo{
-		Result: suggest.ForSession(session, matchups, chosenRole, 10, suggest.DefaultOptions),
+		Result: suggest.ForSession(session, matchups, stats, chosenRole, 10, suggest.DefaultOptions),
 		Error:  matchErr,
 	}
 	if matchups != nil {

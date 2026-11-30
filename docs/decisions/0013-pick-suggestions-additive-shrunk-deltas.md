@@ -2,7 +2,7 @@
 number: 0013
 title: Score pick suggestions as base win rate plus shrunk matchup and duo deltas
 date: 2026-11-30
-status: accepted
+status: partly superseded by 0015 (the 30-game minimum)
 ---
 
 ## Context

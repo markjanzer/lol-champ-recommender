@@ -18,6 +18,12 @@
 // with BaseK. Subtracting the expected part means a strong enemy doesn't show
 // up as a "bad matchup" for everyone; it lowers every candidate equally, so it
 // doesn't change the ranking. Pairs below the file's MinGames count as zero.
+//
+// Builds (decision 0015): if the candidate has a first item that beats its
+// average in the role, that item's delta (from draft_stats.json, already shrunk
+// toward the champion's win rate) is added and the suggestion names the build.
+// "Malphite 50%, 49% into this comp, Dusk and Dawn +4" scores 53%. That keeps
+// champions whose overall win rate is dragged down by a common bad build.
 package suggest
 
 import (
@@ -38,23 +44,30 @@ type Options struct {
 	Reasons int
 }
 
-var DefaultOptions = Options{BaseK: 100, PairK: 200, MinGames: 30, Reasons: 3}
+// MinGames 100: Mark, 2026-11-30, after off-role picks with ~110-300 games
+// (Morgana, Tryndamere mid) topped the list at 30. See decision 0015.
+var DefaultOptions = Options{BaseK: 100, PairK: 200, MinGames: 100, Reasons: 3}
 
 type Input struct {
 	Role     string
 	Allies   []int32 // allied champions picked, not including the local player
 	Enemies  []int32
 	Excluded map[int32]bool // banned or picked by someone else
+	// Builds returns the champion's first-item rows in the role (any order),
+	// or nil. Optional: without it suggestions have no build.
+	Builds func(champion int32, role string) []draftstats.Item
 }
 
 type Suggestion struct {
-	Rank       int      `json:"rank"` // 1 = best
-	ChampionID int32    `json:"champion_id"`
-	Champion   string   `json:"champion,omitempty"`
-	Games      int64    `json:"games"`
-	Base       float64  `json:"base"`  // shrunk win rate in the role
-	Score      float64  `json:"score"` // base plus all deltas
-	Reasons    []Reason `json:"reasons"`
+	Rank       int     `json:"rank"` // 1 = best
+	ChampionID int32   `json:"champion_id"`
+	Champion   string  `json:"champion,omitempty"`
+	Games      int64   `json:"games"`
+	Base       float64 `json:"base"`  // shrunk win rate in the role
+	Score      float64 `json:"score"` // base plus the build delta plus all pair deltas
+	// Build is the first item that beats the champion's average, if any.
+	Build   *draftstats.Item `json:"build,omitempty"`
+	Reasons []Reason         `json:"reasons"`
 }
 
 type Reason struct {
@@ -85,6 +98,17 @@ func Rank(ix *draftstats.MatchupIndex, in Input, opts Options) []Suggestion {
 		s := Suggestion{
 			ChampionID: row.ChampionID, Champion: ix.ChampionName(row.ChampionID),
 			Games: row.Games, Base: base, Score: base, Reasons: []Reason{},
+		}
+		if in.Builds != nil {
+			for _, it := range in.Builds(row.ChampionID, row.Role) {
+				if it.Delta > 0 && (s.Build == nil || it.Delta > s.Build.Delta) {
+					it := it
+					s.Build = &it
+				}
+			}
+			if s.Build != nil {
+				s.Score += s.Build.Delta
+			}
 		}
 		var reasons []Reason
 		add := func(kind string, other int32, rec draftstats.Record, expected float64) {

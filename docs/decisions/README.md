@@ -24,5 +24,7 @@ Work to do lives in Linear (team `LOL`), not here.
 | [0010](0010-decision-records-are-a-log-not-a-law.md) | Decision records are a log, not a law | 2026-11-30 | accepted |
 | [0011](0011-draft-helper-from-scratch-as-go-exe.md) | Build the draft helper from scratch as a Go .exe with a local browser page | 2026-11-30 | accepted |
 | [0012](0012-draft-helper-fetches-stats-from-vps.md) | The draft helper fetches its stats as JSON from the public readout server | 2026-11-30 | accepted |
-| [0013](0013-pick-suggestions-additive-shrunk-deltas.md) | Score pick suggestions as base win rate plus shrunk matchup and duo deltas | 2026-11-30 | accepted |
+| [0013](0013-pick-suggestions-additive-shrunk-deltas.md) | Score pick suggestions as base win rate plus shrunk matchup and duo deltas | 2026-11-30 | partly superseded by 0015 |
 | [0014](0014-draft-matchups-json-pools-two-patches.md) | Matchup and duo counts go in a separate draft_matchups.json, pooled over two patches | 2026-11-30 | accepted |
+| [0015](0015-suggestions-include-best-first-item.md) | Pick suggestions add the champion's best first item; candidates need 100 games | 2026-11-30 | accepted |
+| [0016](0016-items-only-on-your-own-card.md) | The draft helper only shows first items for your own pick | 2026-11-30 | accepted |

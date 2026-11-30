@@ -55,6 +55,8 @@
   #suggest td { padding:3px 8px 3px 0; vertical-align:middle; }
   #suggest tr.mine td { color:var(--me); }
   #suggest td img { width:24px; height:24px; }
+  #suggest td img.sg-item { width:20px; height:20px; }
+  #suggest .sg-build { white-space:nowrap; }
   #suggest .sg-why { white-space:normal; width:100%; }
   #suggest .sg-chip { display:inline-block; font-size:11px; border:1px solid var(--line); border-radius:3px; padding:0 5px; margin:1px 4px 1px 0; color:var(--dim); }
 </style>
@@ -100,6 +102,14 @@
       `<span class="${cls}">${d1(r.delta)}</span> · ${r.games}g</span>`;
   }
 
+  // The first item that beats the champion's average, with how much it adds.
+  function build(b) {
+    if (!b) return `<span class="wr">any build</span>`;
+    const title = `${b.games} games, ${p1(b.win_rate)} won, built first in ${Math.round(b.pick_rate * 100)}% of games`;
+    return `<span title="${html(title)}"><img class="sg-item" src="https://ddragon.leagueoflegends.com/cdn/${patch}.1/img/item/${b.item_id}.png" alt="" onerror="this.style.visibility='hidden'">` +
+      `${html(b.name)} <span class="pos">${d1(b.delta)}</span></span>`;
+  }
+
   window.renderSuggest = st => {
     const sec = document.getElementById("suggest");
     if (st.status !== "champ_select" || !st.suggest) {
@@ -138,7 +148,8 @@
       `<tr class="${g.champion_id === s.mine ? "mine" : ""}">` +
       `<td class="num wr">${g.rank}</td>` +
       `<td><img src="${icon(g.champion_id)}" alt="">${html(g.champion || "Champion " + g.champion_id)}</td>` +
-      `<td class="num" title="Score: win rate in the role plus the matchup and duo deltas">${p1(g.score)}</td>` +
+      `<td class="sg-build">${build(g.build)}</td>` +
+      `<td class="num" title="Score: win rate in the role, plus the build, plus the matchup and duo deltas">${p1(g.score)}</td>` +
       `<td class="num wr" title="Win rate in this role, before matchups and duos">${p1(g.base)} · ${g.games}g</td>` +
       `<td class="sg-why">${g.reasons.map(reason).join("")}</td></tr>`).join("") + "</table>";
   };
@@ -168,7 +179,9 @@ function card(p) {
     body += `<div class="none">Not enough games in our data${p.role && !p.role_guessed ? " for this role" : ""}.</div>`;
   } else {
     body += `<div class="wr">${pct(s.adjusted)} win rate · ${s.games} games</div>`;
-    if (!s.items.length) {
+    if (!p.is_me) {
+      // Items only matter for your own pick; others just get their win rate.
+    } else if (!s.items.length) {
       body += `<div class="none">No first item with enough games.</div>`;
     } else {
       body += `<table><tr class="head"><td class="item">First item</td><td class="num" title="Adjusted win rate">Win</td><td class="num" title="vs. this champion's overall win rate">± avg</td><td class="num" title="Games, and share of games built first">Games · built</td></tr>` + s.items.slice(0, 4).map(it =>
@@ -198,9 +211,9 @@ async function tick() {
     renderSuggest({});
     return;
   }
-  renderSuggest(st);
   const m = st.stats || {};
-  patch = m.patch || patch;
+  patch = m.patch || patch; // before renderSuggest: item icon URLs use it
+  renderSuggest(st);
   document.getElementById("meta").textContent = m.error && !m.patch
     ? "Stats not loaded: " + m.error
     : `Patch ${m.patch} · ~${(m.matches || 0).toLocaleString()} matches · updated ${new Date(m.generated_at).toLocaleString()}`;
