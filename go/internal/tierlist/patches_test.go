@@ -34,10 +34,10 @@ func TestReadoutPatches(t *testing.T) {
 		poolBelow int64
 		want      []string
 	}{
-		{"new patch under threshold pools the previous one", "16.24", 0, 20000, []string{"16.24", "16.23"}},
+		{"new patch under threshold pools the previous one", "16.24", 0, 40000, []string{"16.24", "16.23"}},
 		{"new patch over threshold stands alone", "16.24", 0, 2000, []string{"16.24"}},
-		{"forced one patch", "16.24", 1, 20000, []string{"16.24"}},
-		{"forced three patches", "16.24", 3, 20000, []string{"16.24", "16.23", "16.8"}},
+		{"forced one patch", "16.24", 1, 40000, []string{"16.24"}},
+		{"forced three patches", "16.24", 3, 40000, []string{"16.24", "16.23", "16.8"}},
 	}
 	for _, c := range cases {
 		got, err := ReadoutPatches(versions, counts, c.patch, c.n, c.poolBelow)

@@ -7,7 +7,7 @@
 // --pool-below matches the readout and draft_stats.json also include the
 // patch before it (decision 0020). --patches N forces N patches.
 //
-//	go run cmd/build_tier_list/main.go [--patch 16.23] [--patches 0] [--pool-below 20000] [--min-games 100] [--k 100] [--out ../readout/build_tier_list.html]
+//	go run cmd/build_tier_list/main.go [--patch 16.23] [--patches 0] [--pool-below 40000] [--min-games 100] [--k 100] [--out ../readout/build_tier_list.html]
 //	    [--json ../readout/draft_stats.json] [--json-min-games 30]
 //	    [--matchups-json ../readout/draft_matchups.json] [--matchups-min-games 10] [--matchups-patches 2]
 package main
@@ -33,7 +33,7 @@ import (
 func main() {
 	patch := flag.String("patch", "", "patch as major.minor, e.g. 16.23 (default: newest patch with participant data)")
 	patchesN := flag.Int("patches", 0, "how many patches the readout and draft_stats.json cover (--patch and the ones before it that have data); 0 = automatic, see --pool-below")
-	poolBelow := flag.Int64("pool-below", 20000, "with --patches 0, include the previous patch while the newest has fewer matches than this")
+	poolBelow := flag.Int64("pool-below", 40000, "with --patches 0, include the previous patch while the newest has fewer matches than this")
 	minGames := flag.Int64("min-games", 100, "minimum games for a row to be shown")
 	k := flag.Float64("k", 100, "prior strength (in games) for adjusted win rate")
 	out := flag.String("out", "../readout/build_tier_list.html", "output HTML path")
