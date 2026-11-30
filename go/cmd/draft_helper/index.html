@@ -29,6 +29,7 @@
   td img { width:20px; height:20px; vertical-align:middle; margin-right:4px; border-radius:3px; }
   .num { text-align:right; font-variant-numeric:tabular-nums; }
   .pos { color:var(--pos); } .neg { color:var(--neg); }
+  tr.head td { color:var(--dim); font-size:11px; padding-bottom:3px; }
   .none { color:var(--dim); font-size:12px; margin-top:4px; }
 </style>
 </head>
@@ -66,7 +67,7 @@ function card(p) {
     if (!s.items.length) {
       body += `<div class="none">No first item with enough games.</div>`;
     } else {
-      body += "<table>" + s.items.slice(0, 4).map(it =>
+      body += `<table><tr class="head"><td class="item">First item</td><td class="num" title="Adjusted win rate">Win</td><td class="num" title="vs. this champion's overall win rate">± avg</td><td class="num" title="Games, and share of games built first">Games · built</td></tr>` + s.items.slice(0, 4).map(it =>
         `<tr><td class="item"><img src="https://ddragon.leagueoflegends.com/cdn/${patch}.1/img/item/${it.item_id}.png" alt="" onerror="this.style.visibility='hidden'">${esc(it.name)}</td>` +
         `<td class="num">${pct(it.adjusted)}</td>` +
         `<td class="num ${it.delta >= 0.01 ? "pos" : it.delta <= -0.01 ? "neg" : ""}">${signed(it.delta)}</td>` +
