@@ -24,3 +24,5 @@ Work to do lives in Linear (team `LOL`), not here.
 | [0010](0010-decision-records-are-a-log-not-a-law.md) | Decision records are a log, not a law | 2026-11-30 | accepted |
 | [0011](0011-draft-helper-from-scratch-as-go-exe.md) | Build the draft helper from scratch as a Go .exe with a local browser page | 2026-11-30 | accepted |
 | [0012](0012-draft-helper-fetches-stats-from-vps.md) | The draft helper fetches its stats as JSON from the public readout server | 2026-11-30 | accepted |
+| [0013](0013-pick-suggestions-additive-shrunk-deltas.md) | Score pick suggestions as base win rate plus shrunk matchup and duo deltas | 2026-11-30 | accepted |
+| [0014](0014-draft-matchups-json-pools-two-patches.md) | Matchup and duo counts go in a separate draft_matchups.json, pooled over two patches | 2026-11-30 | accepted |

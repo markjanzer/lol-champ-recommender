@@ -51,3 +51,43 @@ GROUP BY p.champion_id, p.team_position, p.first_item_id;
 -- name: ParticipantGameVersions :many
 SELECT DISTINCT m.game_version FROM matches m
 WHERE EXISTS (SELECT 1 FROM participants p WHERE p.match_id = m.match_id);
+
+-- Draft helper matchups and duos (draft_matchups.json). @patterns is a list of
+-- LIKE patterns for the patches to pool, e.g. '{16.23.%,16.22.%}'.
+
+-- Games and wins per champion and role, over the pooled patches.
+-- name: PooledChampionRoleStats :many
+SELECT p.champion_id, p.team_position,
+  COUNT(*)::BIGINT AS games,
+  SUM(CASE WHEN p.win THEN 1 ELSE 0 END)::BIGINT AS wins
+FROM participants p
+JOIN matches m ON m.match_id = p.match_id
+WHERE m.game_version LIKE ANY(@patterns::TEXT[]) AND p.team_position <> ''
+GROUP BY p.champion_id, p.team_position;
+
+-- Champion in a role against an enemy champion in any role (enemy roles are
+-- unknown in champ select). Wins are the first champion's.
+-- name: MatchupStats :many
+SELECT a.champion_id, a.team_position,
+  b.champion_id AS other_champion_id,
+  COUNT(*)::BIGINT AS games,
+  SUM(CASE WHEN a.win THEN 1 ELSE 0 END)::BIGINT AS wins
+FROM participants a
+JOIN participants b ON b.match_id = a.match_id AND b.team <> a.team
+JOIN matches m ON m.match_id = a.match_id
+WHERE m.game_version LIKE ANY(@patterns::TEXT[]) AND a.team_position <> ''
+GROUP BY a.champion_id, a.team_position, b.champion_id
+HAVING COUNT(*) >= @min_games::BIGINT;
+
+-- Champion in a role with an allied champion in any role.
+-- name: DuoStats :many
+SELECT a.champion_id, a.team_position,
+  b.champion_id AS other_champion_id,
+  COUNT(*)::BIGINT AS games,
+  SUM(CASE WHEN a.win THEN 1 ELSE 0 END)::BIGINT AS wins
+FROM participants a
+JOIN participants b ON b.match_id = a.match_id AND b.team = a.team AND b.participant_id <> a.participant_id
+JOIN matches m ON m.match_id = a.match_id
+WHERE m.game_version LIKE ANY(@patterns::TEXT[]) AND a.team_position <> ''
+GROUP BY a.champion_id, a.team_position, b.champion_id
+HAVING COUNT(*) >= @min_games::BIGINT;

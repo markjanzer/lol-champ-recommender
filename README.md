@@ -107,11 +107,11 @@ If a seed's Riot ID has changed, update its `username` and rerun.
 
 **build_tier_list**
 Writes `readout/build_tier_list.html`: win rates by champion and role, split by first completed item, plus the biggest gaps between builds. Flags: `--patch`, `--min-games`, `--k`, `--out`.
-Also writes `readout/draft_stats.json` for the draft helper (`--json`, `--json-min-games`).
+Also writes `readout/draft_stats.json` for the draft helper (`--json`, `--json-min-games`), and `readout/draft_matchups.json` with matchup and duo counts over the current and previous patch (`--matchups-json`, `--matchups-min-games`, `--matchups-patches`).
 
 **draft_helper**
-Runs on the PC with League. It reads champ select from the League client and shows our win rate and best first items for every pick, in a local browser page (http://127.0.0.1:7878/). Stats come from `draft_stats.json` on the VPS.
+Runs on the PC with League. It reads champ select from the League client and shows our win rate and best first items for every pick, in a local browser page (http://127.0.0.1:7878/). Stats come from `draft_stats.json` on the VPS. It also ranks champions to pick for your role, from `draft_matchups.json` (model in `internal/suggest`, decision 0013).
 ```bash
 GOOS=windows GOARCH=amd64 go build -o draft_helper.exe ./cmd/draft_helper
 ```
-Flags: `--stats-url`, `--addr`, `--lockfile` (if the client isn't found), `--no-browser`, and `--lcu-url`/`--lcu-password` for testing against a fake client.
+Flags: `--stats-url`, `--matchups-url`, `--addr`, `--lockfile` (if the client isn't found), `--no-browser`, and `--lcu-url`/`--lcu-password` for testing against a fake client.
