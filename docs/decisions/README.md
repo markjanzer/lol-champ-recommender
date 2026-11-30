@@ -32,3 +32,4 @@ Work to do lives in Linear (team `LOL`), not here.
 | [0018](0018-no-aram-support.md) | No ARAM or ARAM Mayhem pick suggestions | 2026-11-30 | accepted |
 | [0019](0019-infer-roles-from-joint-assignment.md) | Infer unassigned roles from the team's joint role assignment | 2026-11-30 | accepted |
 | [0020](0020-readout-pools-previous-patch-until-20k-matches.md) | The readout includes the previous patch until the newest has 20,000 matches | 2026-11-30 | accepted |
+| [0021](0021-current-crawl-rate-is-enough-for-suggestions.md) | The current crawl rate is enough for pick suggestions; no more keys or regions | 2026-11-30 | accepted |
